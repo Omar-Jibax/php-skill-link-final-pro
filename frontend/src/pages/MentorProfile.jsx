@@ -29,6 +29,7 @@ import { useAuth } from '@/hooks/useAuth'
 import AllReviewsModal from '@/components/mentorship/AllReviewsModal'
 import SubmitReviewModal from '@/components/mentorship/SubmitReviewModal'
 import { api } from '@/lib/api'
+import { showSuccess, showError } from '@/lib/toast'
 
 const MentorProfile = () => {
   const { mentorId } = useParams()
@@ -78,12 +79,47 @@ const MentorProfile = () => {
       ])
 
       setSkills(skillsData)
-      setMentees(menteesData)
       
-      // Debug: Log mentee data structure to help diagnose issues
-      if (menteesData && menteesData.length > 0) {
-        console.log('Mentee data structure:', menteesData[0])
+      // Debug: Log raw mentees data
+      console.log('Raw mentees data from API:', menteesData)
+      console.log('Mentor ID:', mentorId)
+      
+      // Filter mentees: Only show connections where mentor is the target (received the request)
+      // For a mentor's mentees, we want connections where:
+      // - mentor is target_user_id (they received the request)
+      // - mentee is user_id (they initiated the request)
+      const filteredMentees = (menteesData || []).filter(connection => {
+        // Check if mentor is the target (received the request)
+        const mentorIsTarget = connection.target_user_id === parseInt(mentorId)
+        
+        // Also check if mentor is NOT the initiator (safety check)
+        const mentorIsNotInitiator = connection.user_id !== parseInt(mentorId)
+        
+        if (!mentorIsTarget || !mentorIsNotInitiator) {
+          // If mentor is not the target or is the initiator, skip this connection
+          return false
+        }
+        
+        // Get the mentee user (the one who initiated the request)
+        // The mentee should be in connection.user (attached by backend)
+        const menteeUser = connection.user || connection.sender
+        const menteeId = menteeUser?.id || connection.user_id
+        
+        // Exclude if the mentee ID matches the mentor's ID (safety check)
+        if (!menteeId || menteeId === parseInt(mentorId)) {
+          return false
+        }
+        
+        // Only include if we have a valid mentee user
+        return menteeUser && menteeId
+      })
+      
+      console.log('Filtered mentees count:', filteredMentees.length)
+      if (filteredMentees.length > 0) {
+        console.log('Sample filtered mentee:', filteredMentees[0])
       }
+      
+      setMentees(filteredMentees)
 
       // Load real reviews from API
       try {
@@ -140,10 +176,19 @@ const MentorProfile = () => {
             }
           }
           
-          // Find connection to this mentor
+          // Find connection to this mentor (check both directions)
+          // Connection can exist where:
+          // 1. Current user is initiator (user_id = user.id, target_user_id = mentorId)
+          // 2. Current user is target (user_id = mentorId, target_user_id = user.id)
           const connectionToMentor = allConnections.find(conn => {
+            const connUserId = conn.user_id || conn.user?.id
             const targetId = conn.target_user_id || conn.target_user?.id
-            return targetId === parseInt(mentorId)
+            const mentorUserId = parseInt(mentorId)
+            const currentUserId = user.id
+            
+            // Check if connection is between current user and mentor
+            return (connUserId === currentUserId && targetId === mentorUserId) ||
+                   (connUserId === mentorUserId && targetId === currentUserId)
           })
           
           if (connectionToMentor) {
@@ -197,8 +242,13 @@ const MentorProfile = () => {
       // Update connection status
       setConnectionStatus('pending')
       
-      // Show success message (optional - you can add a toast notification here)
-      console.log('Connection request sent successfully')
+      // Show success message
+      showSuccess('Connection request sent successfully! The mentor will be notified and can accept your request from their dashboard.')
+      
+      // Reload connection status after a short delay to ensure it's updated
+      setTimeout(() => {
+        loadMentorProfile()
+      }, 1000)
     } catch (error) {
       console.error('Error sending connection request:', error)
       const errorMessage = error.response?.data?.message || error.message || 'Failed to send connection request'
@@ -207,8 +257,9 @@ const MentorProfile = () => {
       if (errorMessage.toLowerCase().includes('already') || errorMessage.toLowerCase().includes('duplicate')) {
         // Connection already exists, update status
         setConnectionStatus('pending')
+        showSuccess('You have already sent a connection request to this mentor. Waiting for their response.')
       } else {
-        alert(errorMessage)
+        showError(errorMessage)
       }
     } finally {
       setConnecting(false)
@@ -347,14 +398,20 @@ const MentorProfile = () => {
                       Connected
                     </Button>
                   ) : connectionStatus === 'pending' ? (
-                    <Button
-                      disabled
-                      variant="outline"
-                      className="border-yellow-300 text-yellow-700 bg-yellow-50 cursor-not-allowed"
-                    >
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Pending
-                    </Button>
+                    <div className="flex flex-col items-center gap-2">
+                      <Button
+                        disabled
+                        variant="outline"
+                        className="border-yellow-300 text-yellow-700 bg-yellow-50 cursor-not-allowed"
+                        title="Waiting for mentor to accept your connection request"
+                      >
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Pending
+                      </Button>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 text-center max-w-xs">
+                        Your request has been sent. The mentor will review and respond soon.
+                      </p>
+                    </div>
                   ) : (
                     <Button
                       onClick={handleConnect}
@@ -479,9 +536,18 @@ const MentorProfile = () => {
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  {mentees.slice(0, 4).map((mentee) => {
-                    // Get mentee user from different possible locations
-                    const menteeUser = mentee.user || mentee.sender || mentee.receiver
+                  {mentees.map((connection) => {
+                    // Since we filtered for connections where mentor is target_user_id,
+                    // the mentee is the user who initiated (user_id)
+                    // Try different possible locations for the user data
+                    const menteeUser = connection.user || connection.sender
+                    const menteeId = menteeUser?.id || connection.user_id
+                    
+                    // Safety check: skip if this is somehow the mentor
+                    if (menteeId === parseInt(mentorId)) {
+                      return null
+                    }
+                    
                     const menteeName = menteeUser?.full_name || menteeUser?.name || 'Unknown'
                     const menteePhoto = menteeUser?.profile_photo || menteeUser?.profile_picture_url
                     const menteeInitial = menteeName !== 'Unknown' 
@@ -489,7 +555,7 @@ const MentorProfile = () => {
                       : (menteeUser?.email?.charAt(0).toUpperCase() || 'M')
                     
                     return (
-                      <div key={mentee.id} className="text-center">
+                      <div key={connection.id || menteeId} className="text-center">
                         <div className="w-16 h-16 mx-auto mb-2 rounded-full border-2 border-gray-200 overflow-hidden bg-gray-100">
                           {menteePhoto ? (
                             <img

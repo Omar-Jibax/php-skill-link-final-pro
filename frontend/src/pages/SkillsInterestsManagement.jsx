@@ -34,10 +34,12 @@ import {
 } from '@/services/skillService'
 import { useAuth } from '@/hooks/useAuth'
 import { showSuccess, showError, showWarning, showInfo } from '@/lib/toast'
+import { useConfirmation } from '@/components/ui/ConfirmationDialog'
 
 const SkillsInterestsManagement = () => {
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { showConfirm, ConfirmationDialog } = useConfirmation()
   const [activeTab, setActiveTab] = useState('skills')
   const [searchQuery, setSearchQuery] = useState('')
   const [availableSkills, setAvailableSkills] = useState([])
@@ -171,7 +173,20 @@ const SkillsInterestsManagement = () => {
   }
 
   const handleRemoveSkill = async (userSkillId) => {
-    if (!confirm('Are you sure you want to remove this skill?')) return
+    const userSkill = userSkills.find(us => us.id === userSkillId)
+    const skillName = userSkill?.skill?.name || 'this skill'
+
+    const confirmed = await showConfirm({
+      title: 'Remove Skill?',
+      message: `Are you sure you want to remove "${skillName}" from your skills? This action cannot be undone.`,
+      confirmText: 'Remove Skill',
+      cancelText: 'Cancel',
+      type: 'danger'
+    })
+
+    if (!confirmed) {
+      return
+    }
 
     try {
       await removeUserSkill(userSkillId)
@@ -243,7 +258,20 @@ const SkillsInterestsManagement = () => {
   }
 
   const handleRemoveInterest = async (userInterestId) => {
-    if (!confirm('Are you sure you want to remove this interest?')) return
+    const userInterest = userInterests.find(ui => ui.id === userInterestId)
+    const interestName = userInterest?.skill?.name || 'this interest'
+
+    const confirmed = await showConfirm({
+      title: 'Remove Interest?',
+      message: `Are you sure you want to remove "${interestName}" from your interests? This action cannot be undone.`,
+      confirmText: 'Remove Interest',
+      cancelText: 'Cancel',
+      type: 'danger'
+    })
+
+    if (!confirmed) {
+      return
+    }
 
     try {
       await removeUserInterest(userInterestId)
@@ -694,6 +722,9 @@ const SkillsInterestsManagement = () => {
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* Beautiful Confirmation Dialog */}
+      <ConfirmationDialog />
 
       <BottomNav />
     </div>

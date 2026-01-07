@@ -63,13 +63,13 @@ const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12 mb-8">
           {/* About Column */}
           <div>
-            <h3 className="text-white font-semibold mb-4">About</h3>
+            <h3 className="text-gray-900 dark:text-white font-semibold mb-4">About</h3>
             <ul className="space-y-2">
               {footerLinks.about.map((link, index) => (
                 <li key={index}>
                   <a
                     href={link.href}
-                    className="text-white/70 hover:text-white transition-colors"
+                    className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                   >
                     {link.label}
                   </a>
@@ -80,13 +80,13 @@ const Footer = () => {
 
           {/* Resources Column */}
           <div>
-            <h3 className="text-white font-semibold mb-4">Resources</h3>
+            <h3 className="text-gray-900 dark:text-white font-semibold mb-4">Resources</h3>
             <ul className="space-y-2">
               {footerLinks.resources.map((link, index) => (
                 <li key={index}>
                   <a
                     href={link.href}
-                    className="text-white/70 hover:text-white transition-colors"
+                    className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                   >
                     {link.label}
                   </a>
@@ -97,13 +97,13 @@ const Footer = () => {
 
           {/* Legal Column */}
           <div>
-            <h3 className="text-white font-semibold mb-4">Legal</h3>
+            <h3 className="text-gray-900 dark:text-white font-semibold mb-4">Legal</h3>
             <ul className="space-y-2">
               {footerLinks.legal.map((link, index) => (
                 <li key={index}>
                   <a
                     href={link.href}
-                    className="text-white/70 hover:text-white transition-colors"
+                    className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                   >
                     {link.label}
                   </a>
@@ -114,7 +114,7 @@ const Footer = () => {
 
           {/* Newsletter Column */}
           <div>
-            <h3 className="text-white font-semibold mb-4">
+            <h3 className="text-gray-900 dark:text-white font-semibold mb-4">
               Subscribe to our newsletter
             </h3>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
@@ -154,7 +154,7 @@ const Footer = () => {
                     href={social.href}
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
-                    className="text-white/70 hover:text-white transition-colors"
+                    className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
                     aria-label={social.label}
                   >
                     <Icon className="w-5 h-5" />
@@ -162,7 +162,7 @@ const Footer = () => {
                 )
               })}
             </div>
-            <p className="text-white/70 text-sm">
+            <p className="text-gray-600 dark:text-gray-300 text-sm">
               © 2023 CollabSphere. All rights reserved.
             </p>
           </div>

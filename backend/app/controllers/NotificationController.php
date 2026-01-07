@@ -235,6 +235,39 @@ class NotificationController extends Controller
         // Return success response
         Response::success('Notification deleted successfully');
     }
+
+    /**
+     * Create notifications for multiple users (bulk creation)
+     * POST /api/notifications/bulk
+     * Requires: JWT token in Authorization header (admin only)
+     * Request body: { 
+     *   "title": "Notification Title",
+     *   "message": "Notification message",
+     *   "type": "announcement",
+     *   "link": "/optional/link",
+     *   "user_ids": [1, 2, 3] // Optional: if not provided, sends to all users
+     * }
+     */
+    public function createBulk()
+    {
+        // Get current user ID from JWT token
+        $currentUserId = $this->getCurrentUserId();
+        
+        // Get data from request body
+        $data = $this->getRequestData();
+        
+        // Extract user_ids if provided
+        $userIds = isset($data['user_ids']) && is_array($data['user_ids']) ? $data['user_ids'] : null;
+        
+        // Remove user_ids from data (not needed for notification creation)
+        unset($data['user_ids']);
+        
+        // Create bulk notifications using service
+        $result = $this->notificationService->createBulk($data, $userIds, $currentUserId);
+        
+        // Return success response with created notifications
+        Response::success('Notifications created successfully', $result, 201);
+    }
 }
 
 

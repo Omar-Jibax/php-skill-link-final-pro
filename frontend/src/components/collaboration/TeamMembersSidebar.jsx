@@ -14,6 +14,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { removeProjectMember } from '@/services/projectService'
 import { showSuccess, showError } from '@/lib/toast'
 import { useNavigate } from 'react-router-dom'
+import { useConfirmation } from '@/components/ui/ConfirmationDialog'
 
 const TeamMembersSidebar = ({ 
   members, 
@@ -26,9 +27,18 @@ const TeamMembersSidebar = ({
 }) => {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(null)
+  const { showConfirm, ConfirmationDialog } = useConfirmation()
 
   const handleRemoveMember = async (memberId, memberName) => {
-    if (!window.confirm(`Are you sure you want to remove ${memberName} from this collaboration?`)) {
+    const confirmed = await showConfirm({
+      title: 'Remove Team Member?',
+      message: `Are you sure you want to remove "${memberName}" from this collaboration? This action cannot be undone and they will lose access to all project resources.`,
+      confirmText: 'Remove Member',
+      cancelText: 'Cancel',
+      type: 'danger'
+    })
+
+    if (!confirmed) {
       return
     }
 
@@ -38,7 +48,7 @@ const TeamMembersSidebar = ({
       onMemberUpdate()
     } catch (error) {
       console.error('Error removing member:', error)
-      showError('Failed to remove member')
+      showError(error.response?.data?.message || 'Failed to remove member')
     }
   }
 
@@ -215,6 +225,9 @@ const TeamMembersSidebar = ({
           onClick={onToggle}
         />
       )}
+
+      {/* Beautiful Confirmation Dialog */}
+      <ConfirmationDialog />
     </>
   )
 }

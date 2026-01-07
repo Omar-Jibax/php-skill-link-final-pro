@@ -79,15 +79,20 @@ class ConnectionController extends Controller
 
     /**
      * Get accepted connections for a user
-     * GET /api/connections/accepted/{userId}?type=request
+     * GET /api/connections/accepted/{userId}?type=request&role=mentor
      * 
      * @param int $userId User ID
+     * Query params:
+     *   - type: Filter by connection type (e.g., 'request')
+     *   - role: Filter by role - 'mentor' (only where user is target), 'mentee' (only where user is initiator), or null (both)
      */
     public function getAccepted($userId)
     {
         // Get optional type filter from query parameters
         $type = $_GET['type'] ?? 'request'; // Default to 'request' for mentorship connections
-        $connections = $this->connectionService->getAcceptedConnections($userId, $type);
+        $role = $_GET['role'] ?? null; // 'mentor' = target, 'mentee' = initiator, null = both
+        
+        $connections = $this->connectionService->getAcceptedConnections($userId, $type, $role);
         Response::success('Accepted connections retrieved successfully', $connections);
     }
 

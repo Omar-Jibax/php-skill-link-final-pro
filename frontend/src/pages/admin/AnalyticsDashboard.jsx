@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import AdminPageLayout from '@/layouts/AdminPageLayout'
 import { getDashboardStats } from '@/services/adminService'
+import { showSuccess, showError } from '@/lib/toast'
 
 const AnalyticsDashboard = () => {
   const [analytics, setAnalytics] = useState(null)
@@ -114,6 +115,95 @@ const AnalyticsDashboard = () => {
     loadChartData()
   }, [timeRange])
 
+  const handleExport = () => {
+    try {
+      // Prepare export data
+      const exportData = {
+        exportDate: new Date().toISOString(),
+        timeRange: `${timeRange} days`,
+        metrics: {
+          totalUsers: analytics.totalUsers,
+          usersToday: analytics.usersToday,
+          usersTodayPercent: analytics.usersTodayPercent,
+          userGrowth: analytics.userGrowth,
+          projectsCreated: analytics.projectsCreated,
+          projectsGrowth: analytics.projectsGrowth,
+          universities: Object.keys(analytics.universities).length,
+        },
+        userGrowthChart: chartData.map((value, index) => ({
+          day: index + 1,
+          users: value,
+        })),
+        skillsDistribution: Object.entries(analytics.topSkills).map(([skill, percentage]) => ({
+          skill: skill.charAt(0).toUpperCase() + skill.slice(1),
+          percentage: typeof percentage === 'number' ? percentage.toFixed(1) : 0,
+        })),
+        universities: Object.entries(analytics.universities).map(([university, percentage]) => ({
+          university,
+          percentage,
+        })),
+      }
+
+      // Create CSV content
+      let csvContent = 'Analytics Dashboard Export\n'
+      csvContent += `Export Date: ${new Date().toLocaleString()}\n`
+      csvContent += `Time Range: Last ${timeRange} days\n\n`
+
+      // Metrics section
+      csvContent += 'KEY METRICS\n'
+      csvContent += 'Metric,Value,Change\n'
+      csvContent += `Total Users,${exportData.metrics.totalUsers},${exportData.metrics.userGrowth >= 0 ? '+' : ''}${exportData.metrics.userGrowth.toFixed(1)}%\n`
+      csvContent += `Users Today,${exportData.metrics.usersToday} (${exportData.metrics.usersTodayPercent}% of total),${exportData.metrics.userGrowth >= 0 ? '+' : ''}${exportData.metrics.userGrowth.toFixed(1)}%\n`
+      csvContent += `Projects Created,${exportData.metrics.projectsCreated},${exportData.metrics.projectsGrowth >= 0 ? '+' : ''}${exportData.metrics.projectsGrowth.toFixed(1)}%\n`
+      csvContent += `Universities,${exportData.metrics.universities},-\n\n`
+
+      // User Growth Chart data
+      if (exportData.userGrowthChart.length > 0) {
+        csvContent += 'USER GROWTH OVER TIME\n'
+        csvContent += 'Day,Users\n'
+        exportData.userGrowthChart.forEach((item) => {
+          csvContent += `${item.day},${item.users}\n`
+        })
+        csvContent += '\n'
+      }
+
+      // Skills Distribution
+      if (exportData.skillsDistribution.length > 0) {
+        csvContent += 'TOP SKILLS DISTRIBUTION\n'
+        csvContent += 'Skill,Percentage\n'
+        exportData.skillsDistribution.forEach((item) => {
+          csvContent += `${item.skill},${item.percentage}%\n`
+        })
+        csvContent += '\n'
+      }
+
+      // Universities Distribution
+      if (exportData.universities.length > 0) {
+        csvContent += 'UNIVERSITIES DISTRIBUTION\n'
+        csvContent += 'University,Percentage\n'
+        exportData.universities.forEach((item) => {
+          csvContent += `${item.university},${item.percentage}%\n`
+        })
+      }
+
+      // Create and download file
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(blob)
+      link.setAttribute('href', url)
+      link.setAttribute('download', `analytics-export-${new Date().toISOString().split('T')[0]}.csv`)
+      link.style.visibility = 'hidden'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+
+      showSuccess('Analytics data exported successfully!')
+    } catch (error) {
+      console.error('Error exporting analytics:', error)
+      showError('Failed to export analytics data')
+    }
+  }
+
   // Don't show loading screen to prevent layout shift - render content immediately
   if (!analytics) {
     return (
@@ -137,7 +227,11 @@ const AnalyticsDashboard = () => {
             <option value="30">Last 30 Days</option>
             <option value="90">Last 90 Days</option>
           </select>
-          <Button variant="outline" className="border-gray-200 dark:border-border">
+          <Button 
+            variant="outline" 
+            className="border-gray-200 dark:border-border hover:bg-gray-50 dark:hover:bg-gray-800"
+            onClick={handleExport}
+          >
             <Download className="w-4 h-4 mr-2" />
             Export
           </Button>

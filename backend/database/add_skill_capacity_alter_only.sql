@@ -38,3 +38,9 @@ CREATE INDEX idx_user_skills_max_students ON user_skills(user_id, skill_id, max_
 
 
 
+
+
+
+
+
+

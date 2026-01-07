@@ -264,8 +264,20 @@ class TaskRepository
                         ? json_decode($task['assignee_ids'], true) 
                         : $task['assignee_ids'];
                     
-                    if (is_array($assigneeIds) && in_array($userId, $assigneeIds, true)) {
-                        $count++;
+                    if (is_array($assigneeIds)) {
+                        // Check if user is assigned (handle both string and integer IDs)
+                        // Use loose comparison (false) to match both "1" and 1, or check by converting to int
+                        $isUserAssigned = false;
+                        foreach ($assigneeIds as $assigneeId) {
+                            if ((int)$assigneeId === $userId) {
+                                $isUserAssigned = true;
+                                break;
+                            }
+                        }
+                        
+                        if ($isUserAssigned) {
+                            $count++;
+                        }
                     }
                 }
             }

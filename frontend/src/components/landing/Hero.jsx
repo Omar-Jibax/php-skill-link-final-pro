@@ -80,7 +80,7 @@ const Hero = () => {
             <Button
               variant="outline"
               size="lg"
-              className="text-lg px-8 py-6 border-white/20 text-white hover:bg-white/10"
+              className="text-lg px-8 py-6 bg-white text-gray-900 border-2 border-white hover:bg-gray-100 hover:border-gray-200 transition-all duration-200 font-semibold shadow-lg hover:shadow-xl"
               onClick={() => scrollTo('how-it-works')}
             >
               How It Works

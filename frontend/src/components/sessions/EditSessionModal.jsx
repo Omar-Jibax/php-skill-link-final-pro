@@ -26,14 +26,33 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
   useEffect(() => {
     if (session) {
       // Format datetime for input fields (YYYY-MM-DDTHH:mm)
+      // datetime-local input expects local time without timezone
+      // CRITICAL: We must match what's displayed using toLocaleTimeString()
+      // The backend may return times in different formats (with/without timezone)
+      // So we need to ensure consistent interpretation
       const formatDateTime = (dateString) => {
         if (!dateString) return ''
+        
+        // Parse the date string - JavaScript will handle timezone conversion
+        // If string has 'Z' or timezone offset, it's treated as UTC and converted to local
+        // If string has no timezone (MySQL DATETIME), it's treated as local time
         const date = new Date(dateString)
+        
+        // Check if date is valid
+        if (isNaN(date.getTime())) {
+          console.error('Invalid date string:', dateString)
+          return ''
+        }
+        
+        // IMPORTANT: Use the same Date object that toLocaleTimeString() uses
+        // This ensures the edit form shows the exact same time as the display
+        // Extract local time components (getHours/getMinutes return local time)
         const year = date.getFullYear()
         const month = String(date.getMonth() + 1).padStart(2, '0')
         const day = String(date.getDate()).padStart(2, '0')
         const hours = String(date.getHours()).padStart(2, '0')
         const minutes = String(date.getMinutes()).padStart(2, '0')
+        
         return `${year}-${month}-${day}T${hours}:${minutes}`
       }
 
@@ -52,6 +71,15 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
     }
   }, [session])
 
+  // Convert datetime-local format (YYYY-MM-DDTHH:mm) to MySQL DATETIME format (YYYY-MM-DD HH:mm:ss)
+  // This preserves the local time without timezone conversion
+  const formatDateTimeForBackend = (datetimeLocal) => {
+    if (!datetimeLocal) return ''
+    // datetime-local format: "2026-01-07T21:50"
+    // MySQL DATETIME format: "2026-01-07 21:50:00"
+    return datetimeLocal.replace('T', ' ') + ':00'
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
 
@@ -60,6 +88,7 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
       return
     }
 
+    // Parse as local time for validation
     const startTime = new Date(formData.start_time)
     const endTime = new Date(formData.end_time)
 
@@ -73,8 +102,9 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
       const sessionData = {
         ...formData,
         mentee_id: formData.mentee_id || null,
-        start_time: startTime.toISOString(),
-        end_time: endTime.toISOString(),
+        // Format as MySQL DATETIME (local time, no timezone conversion)
+        start_time: formatDateTimeForBackend(formData.start_time),
+        end_time: formatDateTimeForBackend(formData.end_time),
       }
 
       await updateSession(session.id, sessionData)
@@ -193,27 +223,67 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
                       <Calendar className="w-4 h-4 inline mr-1" />
                       Start Time <span className="text-red-500">*</span>
                     </label>
-                    <Input
-                      type="datetime-local"
-                      value={formData.start_time}
-                      onChange={(e) => handleChange('start_time', e.target.value)}
-                      required
-                      className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"
-                    />
+                    <div className="relative">
+                      <Calendar
+                        className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400 cursor-pointer hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          const input = e.currentTarget.nextElementSibling
+                          if (input && input.showPicker) {
+                            input.showPicker()
+                          } else {
+                            input?.focus()
+                            input?.click()
+                          }
+                        }}
+                      />
+                      <Input
+                        type="datetime-local"
+                        value={formData.start_time}
+                        onChange={(e) => handleChange('start_time', e.target.value)}
+                        required
+                        className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 pl-10 cursor-pointer"
+                        onClick={(e) => {
+                          if (e.target.showPicker) {
+                            e.target.showPicker()
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-900 dark:text-white mb-2">
                       <Clock className="w-4 h-4 inline mr-1" />
                       End Time <span className="text-red-500">*</span>
                     </label>
-                    <Input
-                      type="datetime-local"
-                      value={formData.end_time}
-                      onChange={(e) => handleChange('end_time', e.target.value)}
-                      min={getMinEndDateTime()}
-                      required
-                      className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"
-                    />
+                    <div className="relative">
+                      <Clock
+                        className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400 cursor-pointer hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          const input = e.currentTarget.nextElementSibling
+                          if (input && input.showPicker) {
+                            input.showPicker()
+                          } else {
+                            input?.focus()
+                            input?.click()
+                          }
+                        }}
+                      />
+                      <Input
+                        type="datetime-local"
+                        value={formData.end_time}
+                        onChange={(e) => handleChange('end_time', e.target.value)}
+                        min={getMinEndDateTime()}
+                        required
+                        className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 pl-10 cursor-pointer"
+                        onClick={(e) => {
+                          if (e.target.showPicker) {
+                            e.target.showPicker()
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -328,6 +398,12 @@ const EditSessionModal = ({ session, mentees, onClose, onSuccess }) => {
 }
 
 export default EditSessionModal
+
+
+
+
+
+
 
 
 

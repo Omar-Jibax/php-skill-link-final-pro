@@ -8,6 +8,7 @@ import BottomNav from '@/components/layout/BottomNav'
 import NotificationBell from '@/components/notifications/NotificationBell'
 import ThemeToggle from '@/components/ThemeToggle'
 import { getProjects } from '@/services/projectService'
+import { getProjectTasks } from '@/services/taskService'
 import { useAuth } from '@/hooks/useAuth'
 import { api } from '@/lib/api'
 
@@ -97,8 +98,67 @@ const StudentDashboard = () => {
       )
       const collaborations = allProjects.filter((p) => collaborationProjectIds.has(p.id))
 
-      // Get completed tasks count
-      const tasksCompleted = completedTasksResponse.data?.count || completedTasksResponse.count || 0
+      // Get all user projects (owned + collaborations) for dynamic calculation
+      const allUserProjects = [...myProjects, ...collaborations]
+
+      // Normalize task status (same as TasksTab and ProjectDetails)
+      const normalizeTaskStatus = (status) => {
+        if (!status) return ''
+        const normalized = String(status).toLowerCase().trim()
+        if (normalized === 'done' || normalized === 'completed' || normalized === 'complete') return 'done'
+        if (normalized === 'in_progress' || normalized === 'inprogress' || normalized === 'in progress') return 'in_progress'
+        if (normalized === 'todo' || normalized === 'to do' || normalized === 'to_do') return 'todo'
+        return normalized
+      }
+
+      // Calculate completed tasks dynamically from all user projects for accuracy
+      let tasksCompleted = 0
+      if (allUserProjects.length > 0) {
+        try {
+          // Load tasks for all projects in parallel
+          const tasksPromises = allUserProjects.map(project => 
+            getProjectTasks(project.id).catch(() => [])
+          )
+          
+          const allTasksArrays = await Promise.all(tasksPromises)
+          const allTasks = allTasksArrays.flat()
+          
+          // Count completed tasks where user is assigned
+          tasksCompleted = allTasks.filter(task => {
+            const status = normalizeTaskStatus(task.status)
+            const isCompleted = status === 'done'
+            
+            // Check if user is in assignee_ids (handle both array and string formats)
+            const assigneeIds = task.assignee_ids || []
+            let assigneeIdsArray = []
+            
+            if (Array.isArray(assigneeIds)) {
+              assigneeIdsArray = assigneeIds
+            } else if (typeof assigneeIds === 'string') {
+              try {
+                assigneeIdsArray = JSON.parse(assigneeIds || '[]')
+              } catch {
+                assigneeIdsArray = []
+              }
+            }
+            
+            // Check if user is assigned (handle both number and string IDs)
+            const userId = parseInt(user.id)
+            const isUserAssigned = assigneeIdsArray.includes(userId) || 
+                                   assigneeIdsArray.includes(user.id) ||
+                                   assigneeIdsArray.some(id => parseInt(id) === userId)
+            
+            return isCompleted && isUserAssigned
+          }).length
+        } catch (error) {
+          console.error('Error calculating completed tasks dynamically:', error)
+          // Fallback to API count if dynamic calculation fails
+          tasksCompleted = completedTasksResponse.data?.count || completedTasksResponse.count || 0
+        }
+      } else {
+        // No projects, use API count (should be 0)
+        tasksCompleted = completedTasksResponse.data?.count || completedTasksResponse.count || 0
+      }
 
       // Get mentors: accepted connections where the student is the initiator
       // In mentorship, the student initiates (user_id) and mentor is the target (target_user_id)

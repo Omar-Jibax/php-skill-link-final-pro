@@ -37,8 +37,9 @@ export const declineMentorshipRequest = async (connectionId) => {
 
 export const getMentees = async (userId) => {
   try {
-    // Get accepted connections where current user is the mentor, filtering by type='request'
-    const response = await api.get(`/connections/accepted/${userId}?type=request`)
+    // Get accepted connections where current user is the mentor (target), filtering by type='request' and role='mentor'
+    // This ensures we only get connections where the user received requests (is the mentor), not where they sent requests
+    const response = await api.get(`/connections/accepted/${userId}?type=request&role=mentor`)
     // Handle API response format: { success: true, data: [...] } or direct array
     if (response && typeof response === 'object') {
       if ('data' in response && response.data) {

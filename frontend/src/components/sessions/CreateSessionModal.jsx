@@ -22,6 +22,15 @@ const CreateSessionModal = ({ mentees, onClose, onSuccess }) => {
   })
   const [loading, setLoading] = useState(false)
 
+  // Convert datetime-local format (YYYY-MM-DDTHH:mm) to MySQL DATETIME format (YYYY-MM-DD HH:mm:ss)
+  // This preserves the local time without timezone conversion
+  const formatDateTimeForBackend = (datetimeLocal) => {
+    if (!datetimeLocal) return ''
+    // datetime-local format: "2026-01-07T21:50"
+    // MySQL DATETIME format: "2026-01-07 21:50:00"
+    return datetimeLocal.replace('T', ' ') + ':00'
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
 
@@ -30,6 +39,7 @@ const CreateSessionModal = ({ mentees, onClose, onSuccess }) => {
       return
     }
 
+    // Parse as local time for validation
     const startTime = new Date(formData.start_time)
     const endTime = new Date(formData.end_time)
 
@@ -48,8 +58,9 @@ const CreateSessionModal = ({ mentees, onClose, onSuccess }) => {
       const sessionData = {
         ...formData,
         mentee_id: formData.mentee_id || null,
-        start_time: startTime.toISOString(),
-        end_time: endTime.toISOString(),
+        // Format as MySQL DATETIME (local time, no timezone conversion)
+        start_time: formatDateTimeForBackend(formData.start_time),
+        end_time: formatDateTimeForBackend(formData.end_time),
       }
 
       await createSession(sessionData)
@@ -168,28 +179,68 @@ const CreateSessionModal = ({ mentees, onClose, onSuccess }) => {
                       <Calendar className="w-4 h-4 inline mr-1" />
                       Start Time <span className="text-red-500">*</span>
                     </label>
-                    <Input
-                      type="datetime-local"
-                      value={formData.start_time}
-                      onChange={(e) => handleChange('start_time', e.target.value)}
-                      min={getMinDateTime()}
-                      required
-                      className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"
-                    />
+                    <div className="relative">
+                      <Calendar
+                        className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400 cursor-pointer hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          const input = e.currentTarget.nextElementSibling
+                          if (input && input.showPicker) {
+                            input.showPicker()
+                          } else {
+                            input?.focus()
+                            input?.click()
+                          }
+                        }}
+                      />
+                      <Input
+                        type="datetime-local"
+                        value={formData.start_time}
+                        onChange={(e) => handleChange('start_time', e.target.value)}
+                        min={getMinDateTime()}
+                        required
+                        className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 pl-10 cursor-pointer"
+                        onClick={(e) => {
+                          if (e.target.showPicker) {
+                            e.target.showPicker()
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-900 dark:text-white mb-2">
                       <Clock className="w-4 h-4 inline mr-1" />
                       End Time <span className="text-red-500">*</span>
                     </label>
-                    <Input
-                      type="datetime-local"
-                      value={formData.end_time}
-                      onChange={(e) => handleChange('end_time', e.target.value)}
-                      min={getMinEndDateTime()}
-                      required
-                      className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600"
-                    />
+                    <div className="relative">
+                      <Clock
+                        className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400 cursor-pointer hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          const input = e.currentTarget.nextElementSibling
+                          if (input && input.showPicker) {
+                            input.showPicker()
+                          } else {
+                            input?.focus()
+                            input?.click()
+                          }
+                        }}
+                      />
+                      <Input
+                        type="datetime-local"
+                        value={formData.end_time}
+                        onChange={(e) => handleChange('end_time', e.target.value)}
+                        min={getMinEndDateTime()}
+                        required
+                        className="bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 pl-10 cursor-pointer"
+                        onClick={(e) => {
+                          if (e.target.showPicker) {
+                            e.target.showPicker()
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -287,6 +338,12 @@ const CreateSessionModal = ({ mentees, onClose, onSuccess }) => {
 }
 
 export default CreateSessionModal
+
+
+
+
+
+
 
 
 

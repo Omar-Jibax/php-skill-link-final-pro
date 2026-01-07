@@ -121,21 +121,78 @@ const MentorDashboard = () => {
         }
       }
       
-      // Filter mentees to only show type='request' connections
-      const filteredMentees = menteesArray.filter(mentee => 
-        mentee.type === 'request' || (!mentee.type && mentee.status === 'accepted')
-      )
+      // Debug: Log raw mentees data
+      console.log('MentorDashboard - Raw mentees data from API:', menteesArray)
+      console.log('MentorDashboard - Mentor ID:', user.id)
       
-      // Filter out the mentor themselves from the mentees list
-      const menteesWithoutSelf = filteredMentees.filter(mentee => {
-        const menteeUser = mentee.user || mentee.sender || mentee.receiver
-        const menteeId = menteeUser?.id || mentee.user_id || mentee.target_user_id
-        // Exclude if the mentee ID matches the current user's ID
-        return menteeId !== user.id
+      // Debug: Log each connection's details
+      menteesArray.forEach((conn, idx) => {
+        console.log(`Connection ${idx + 1}:`, {
+          id: conn.id,
+          user_id: conn.user_id,
+          target_user_id: conn.target_user_id,
+          type: conn.type,
+          status: conn.status,
+          hasUser: !!conn.user,
+          hasTargetUser: !!conn.target_user,
+          userId: conn.user?.id,
+          targetUserId: conn.target_user?.id,
+          userName: conn.user?.full_name,
+          targetUserName: conn.target_user?.full_name
+        })
       })
       
+      // Backend now filters by role=mentor, so all connections should have mentor as target_user_id
+      // Just do basic validation and ensure user data is present
+      const filteredMentees = menteesArray.filter(connection => {
+        // Safety check: ensure mentor is the target (backend should handle this, but double-check)
+        const mentorIsTarget = connection.target_user_id === parseInt(user.id)
+        const mentorIsNotInitiator = connection.user_id !== parseInt(user.id)
+        
+        if (!mentorIsTarget || !mentorIsNotInitiator) {
+          console.log('Filtered out - mentor not target or is initiator:', connection.id, { 
+            mentorIsTarget, 
+            mentorIsNotInitiator,
+            target_user_id: connection.target_user_id,
+            user_id: connection.user_id,
+            mentorId: user.id
+          })
+          return false
+        }
+        
+        // Check if status is accepted (required)
+        if (connection.status !== 'accepted') {
+          console.log('Filtered out - not accepted:', connection.id, { status: connection.status })
+          return false
+        }
+        
+        // Get the mentee user (the one who initiated the request)
+        // The mentee should be in connection.user (attached by backend)
+        const menteeUser = connection.user || connection.sender || null
+        const menteeId = menteeUser?.id || connection.user_id
+        
+        // Exclude if the mentee ID matches the mentor's ID (safety check)
+        if (!menteeId || menteeId === parseInt(user.id)) {
+          console.log('Filtered out - invalid mentee ID:', connection.id, { menteeId, mentorId: user.id })
+          return false
+        }
+        
+        // Include if we have a valid mentee ID
+        const isValid = menteeId && menteeId !== parseInt(user.id)
+        if (isValid) {
+          console.log('Included mentee:', connection.id, { menteeId, menteeName: menteeUser?.full_name || 'Unknown' })
+        }
+        return isValid
+      })
+      
+      console.log('MentorDashboard - Filtered mentees count:', filteredMentees.length)
+      if (filteredMentees.length > 0) {
+        console.log('MentorDashboard - Sample filtered mentee:', filteredMentees[0])
+      }
+      console.log('MentorDashboard - All filtered mentees:', filteredMentees)
+      
       // Ensure arrays are always arrays
-      const finalMentees = Array.isArray(menteesWithoutSelf) ? menteesWithoutSelf : []
+      const finalMentees = Array.isArray(filteredMentees) ? filteredMentees : []
       
       // Process skills data - handle different response structures
       let finalSkills = []
@@ -534,19 +591,29 @@ const MentorDashboard = () => {
           </div>
           {mentees.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {mentees.map((mentee, index) => (
+              {mentees.map((connection, index) => {
+                // Since we filtered for connections where mentor is target_user_id,
+                // the mentee is the user who initiated (user_id)
+                const menteeUser = connection.user || connection.sender
+                const menteeId = menteeUser?.id || connection.user_id
+                
+                // Safety check: skip if this is somehow the mentor
+                if (menteeId === parseInt(user.id)) {
+                  return null
+                }
+                
+                const profilePhoto = menteeUser?.profile_photo || menteeUser?.profile_picture_url
+                const fullName = menteeUser?.full_name
+                
+                return (
                 <motion.div
-                  key={mentee.id}
+                  key={connection.id || menteeId}
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: 0.8 + index * 0.05 }}
                   whileHover={{ scale: 1.05, y: -5 }}
                   className="group cursor-pointer"
                   onClick={() => {
-                    // For accepted connections, if mentor is target_user_id, mentee is user (initiator)
-                    // If mentor is user_id, mentee is target_user
-                    const menteeUser = mentee.user || mentee.sender || mentee.receiver
-                    const menteeId = menteeUser?.id || mentee.user_id || mentee.target_user_id
                     navigate(`/profile/${menteeId}`)
                   }}
                 >
@@ -555,9 +622,6 @@ const MentorDashboard = () => {
                       <div className="relative mb-3">
                         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 p-0.5 group-hover:scale-110 transition-transform">
                           {(() => {
-                            const menteeUser = mentee.user || mentee.sender || mentee.receiver
-                            const profilePhoto = menteeUser?.profile_photo || menteeUser?.profile_picture_url
-                            const fullName = menteeUser?.full_name
                             
                             if (profilePhoto) {
                               return (
@@ -580,16 +644,14 @@ const MentorDashboard = () => {
                         </div>
                       </div>
                       <p className="text-sm font-medium text-slate-900 dark:text-white truncate w-full transition-colors duration-300">
-                        {(() => {
-                          const menteeUser = mentee.user || mentee.sender || mentee.receiver
-                          return menteeUser?.full_name || menteeUser?.email || 'Unknown'
-                        })()}
+                        {fullName || menteeUser?.email || 'Unknown'}
                       </p>
                       <p className="text-xs text-slate-600 dark:text-white/60 mt-1 transition-colors duration-300">Active</p>
                     </CardContent>
                   </Card>
                 </motion.div>
-              ))}
+                )
+              })}
             </div>
           ) : (
             <Card className="bg-white/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700/50 backdrop-blur-sm transition-colors duration-300">

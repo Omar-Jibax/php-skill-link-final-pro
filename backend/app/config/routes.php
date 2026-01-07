@@ -179,6 +179,7 @@ return [
     'GET /api/notifications/user/{userId}/unread-count' => 'NotificationController@getUnreadCount',
     'GET /api/notifications/type/{type}' => 'NotificationController@getByType',
     'POST /api/notifications' => 'NotificationController@create',
+    'POST /api/notifications/bulk' => 'NotificationController@createBulk',
     'PUT /api/notifications/{id}' => 'NotificationController@update',
     'PUT /api/notifications/{id}/read' => 'NotificationController@markAsRead',
     'PUT /api/notifications/user/{userId}/read-all' => 'NotificationController@markAllAsRead',

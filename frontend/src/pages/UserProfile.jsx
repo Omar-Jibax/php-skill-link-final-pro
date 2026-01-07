@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getUsers } from '@/services/projectService'
 import { getUserSkills, getUserInterests, getUserSocialLinks } from '@/services/onboardingService'
 import { getProjects } from '@/services/projectService'
+import { getProjectTasks } from '@/services/taskService'
 import { useAuth } from '@/hooks/useAuth'
 import { api } from '@/lib/api'
 
@@ -92,18 +93,102 @@ const UserProfile = () => {
       }
 
       // Load user data
-      const [skillsData, interestsData, projectsData, linksData, connectionsResponse] = await Promise.all([
+      const [skillsData, interestsData, allProjectsData, linksData, connectionsResponse, membershipsResponse] = await Promise.all([
         getUserSkills(targetUserId),
         getUserInterests(targetUserId),
-        getProjects({ ownerId: targetUserId }),
+        getProjects(), // Get all projects
         getUserSocialLinks(targetUserId).catch(() => []),
         api.get(`/connections/accepted/${targetUserId}`).catch(() => ({ data: [] })),
+        api.get(`/project-members/user/${targetUserId}`).catch(() => ({ data: [] })),
       ])
+
+      // Get projects where user is owner
+      const ownedProjects = allProjectsData.filter(p => {
+        const ownerId = p.owner_id || p.owner?.id
+        return ownerId === targetUserId || ownerId === parseInt(targetUserId)
+      })
+
+      // Get projects where user is a member (but not owner)
+      const memberships = membershipsResponse.data || membershipsResponse || []
+      const memberProjectIds = new Set(
+        memberships
+          .filter(m => {
+            const project = m.project || {}
+            const projectOwnerId = project.owner_id || project.owner?.id
+            return projectOwnerId !== targetUserId && projectOwnerId !== parseInt(targetUserId)
+          })
+          .map(m => m.project_id)
+      )
+      const memberProjects = allProjectsData.filter(p => memberProjectIds.has(p.id))
+
+      // Combine owned and member projects
+      const allUserProjects = [...ownedProjects, ...memberProjects]
+      
+      // Remove duplicates (in case user is both owner and member somehow)
+      const uniqueProjects = allUserProjects.filter((project, index, self) =>
+        index === self.findIndex(p => p.id === project.id)
+      )
+
+      // Load tasks for all projects to determine completion
+      const projectsWithTasks = await Promise.all(
+        uniqueProjects.map(async (project) => {
+          try {
+            const projectTasks = await getProjectTasks(project.id).catch(() => [])
+            const tasks = Array.isArray(projectTasks) ? projectTasks : []
+            
+            // Normalize task status
+            const normalizeStatus = (status) => {
+              if (!status) return ''
+              const normalized = String(status).toLowerCase().trim()
+              if (normalized === 'done' || normalized === 'completed' || normalized === 'complete') return 'done'
+              if (normalized === 'in_progress' || normalized === 'inprogress' || normalized === 'in progress') return 'in_progress'
+              if (normalized === 'todo' || normalized === 'to do' || normalized === 'to_do') return 'todo'
+              return normalized
+            }
+            
+            // Check if project is completed:
+            // 1. Project status is 'completed'
+            // 2. OR all tasks are done (if there are tasks)
+            const projectStatus = project.status?.toLowerCase() || ''
+            const isStatusCompleted = projectStatus === 'completed' || projectStatus === 'done' || projectStatus === 'finished'
+            
+            let isTasksCompleted = false
+            if (tasks.length > 0) {
+              const completedTasks = tasks.filter(t => normalizeStatus(t.status) === 'done')
+              isTasksCompleted = completedTasks.length === tasks.length && tasks.length > 0
+            }
+            
+            return {
+              ...project,
+              tasks: tasks,
+              isCompleted: isStatusCompleted || isTasksCompleted
+            }
+          } catch (error) {
+            console.error(`Error loading tasks for project ${project.id}:`, error)
+            // If we can't load tasks, just check status
+            const projectStatus = project.status?.toLowerCase() || ''
+            return {
+              ...project,
+              tasks: [],
+              isCompleted: projectStatus === 'completed' || projectStatus === 'done' || projectStatus === 'finished'
+            }
+          }
+        })
+      )
 
       setSkills(skillsData)
       setInterests(interestsData)
-      setProjects(projectsData)
+      setProjects(projectsWithTasks)
       setSocialLinks(linksData)
+      
+      // Debug: Log project completion status
+      console.log('User Profile - Projects loaded:', projectsWithTasks.length)
+      const completedProjects = projectsWithTasks.filter(p => p.isCompleted)
+      console.log('Completed projects count:', completedProjects.length)
+      console.log('Completed projects:', completedProjects.map(p => ({ id: p.id, title: p.title, status: p.status, tasksCompleted: p.tasks?.filter(t => {
+        const status = String(t.status || '').toLowerCase().trim()
+        return status === 'done' || status === 'completed'
+      }).length || 0, totalTasks: p.tasks?.length || 0 })))
       
       // Calculate total connections count
       const connections = connectionsResponse.data || connectionsResponse || []
@@ -122,10 +207,19 @@ const UserProfile = () => {
             }
           }
           
-          // Find connection to this user
+          // Find connection to this user (check both directions)
+          // Connection can exist where:
+          // 1. Current user is initiator (user_id = currentUser.id, target_user_id = targetUserId)
+          // 2. Current user is target (user_id = targetUserId, target_user_id = currentUser.id)
           const connectionToUser = allConnections.find(conn => {
+            const connUserId = conn.user_id || conn.user?.id
             const targetId = conn.target_user_id || conn.target_user?.id
-            return targetId === parseInt(targetUserId)
+            const profileUserId = parseInt(targetUserId)
+            const currentUserId = currentUser.id
+            
+            // Check if connection is between current user and profile user
+            return (connUserId === currentUserId && targetId === profileUserId) ||
+                   (connUserId === profileUserId && targetId === currentUserId)
           })
           
           if (connectionToUser) {
@@ -535,7 +629,9 @@ const UserProfile = () => {
           <Card className="border-0 shadow-lg bg-gradient-to-br from-orange-500 to-red-600 text-white">
             <CardContent className="p-6 text-center">
               <Award className="w-8 h-8 mx-auto mb-2 opacity-90" />
-              <p className="text-3xl font-bold mb-1">{projects.filter(p => p.status === 'completed').length}</p>
+              <p className="text-3xl font-bold mb-1">
+                {projects.filter(p => p.isCompleted === true).length}
+              </p>
               <p className="text-sm opacity-90">Completed</p>
             </CardContent>
           </Card>

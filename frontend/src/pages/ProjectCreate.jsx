@@ -20,6 +20,8 @@ const projectSchema = z.object({
   description: z.string().optional(),
   visibility: z.enum(['public', 'private', 'connections_only']),
   deadline: z.string().optional(),
+  max_requests: z.union([z.number().int().positive(), z.null()]).optional(),
+  unlimited_requests: z.boolean().optional(),
 })
 
 const ProjectCreate = () => {
@@ -36,6 +38,7 @@ const ProjectCreate = () => {
   const [projectLinks, setProjectLinks] = useState([{ label: '', url: '' }])
   const [loading, setLoading] = useState(false)
   const [formattingState, setFormattingState] = useState({ bold: false, italic: false, underline: false })
+  const [unlimitedRequests, setUnlimitedRequests] = useState(true)
   const textareaRef = useRef(null)
 
   const {
@@ -65,6 +68,13 @@ const ProjectCreate = () => {
       setValue('description', project.description)
       setValue('visibility', project.visibility)
       setValue('deadline', project.deadline ? new Date(project.deadline).toISOString().split('T')[0] : '')
+      if (project.max_requests !== null && project.max_requests !== undefined) {
+        setValue('max_requests', project.max_requests)
+        setUnlimitedRequests(false)
+      } else {
+        setUnlimitedRequests(true)
+        setValue('max_requests', null)
+      }
 
       const skills = await getProjectSkills(id)
       setSelectedSkills(skills)
@@ -162,12 +172,14 @@ const ProjectCreate = () => {
   const onSubmit = async (data) => {
     setLoading(true)
     try {
-      // Prepare project data - exclude 'links' as it's not a database field
-      const { links, ...projectFields } = data
+      // Prepare project data - exclude 'links' and 'unlimited_requests' as they're not database fields
+      const { links, unlimited_requests, ...projectFields } = data
       const projectData = {
         ...projectFields,
         owner_id: user.id,
         status: 'ongoing', // Valid values: 'ongoing', 'completed', 'cancelled'
+        // Set max_requests to null if unlimited, otherwise use the provided value
+        max_requests: unlimitedRequests ? null : (data.max_requests || null),
         // Note: links are not stored in projects table, they can be handled separately if needed
       }
 
@@ -420,6 +432,57 @@ const ProjectCreate = () => {
                           }
                         }}
                       />
+                    </div>
+                  </div>
+
+                  {/* Maximum Join Requests */}
+                  <div>
+                    <label htmlFor="max_requests" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-2">
+                      Maximum Join Requests
+                    </label>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+                      Set the maximum number of students who can request to join this project.
+                      Once the limit is reached, new requests will be automatically closed.
+                    </p>
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="unlimited_requests"
+                          checked={unlimitedRequests}
+                          onChange={(e) => {
+                            setUnlimitedRequests(e.target.checked)
+                            if (e.target.checked) {
+                              setValue('max_requests', null)
+                            }
+                          }}
+                          className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                        />
+                        <label htmlFor="unlimited_requests" className="text-sm text-gray-700 dark:text-foreground cursor-pointer">
+                          Unlimited requests
+                        </label>
+                      </div>
+                      {!unlimitedRequests && (
+                        <Input
+                          id="max_requests"
+                          type="number"
+                          min="1"
+                          {...register('max_requests', {
+                            valueAsNumber: true,
+                            validate: (value) => {
+                              if (!unlimitedRequests && (!value || value < 1)) {
+                                return 'Maximum requests must be at least 1'
+                              }
+                              return true
+                            }
+                          })}
+                          placeholder="e.g., 5, 10, 20, 30"
+                          className="bg-white dark:bg-background border-gray-200 dark:border-border text-gray-900 dark:text-foreground placeholder:text-gray-400 dark:placeholder:text-foreground/50"
+                        />
+                      )}
+                      {errors.max_requests && (
+                        <p className="text-red-600 dark:text-red-400 text-sm mt-1">{errors.max_requests.message}</p>
+                      )}
                     </div>
                   </div>
                 </CardContent>

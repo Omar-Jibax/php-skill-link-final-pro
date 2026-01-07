@@ -4,5 +4,8 @@
 /public/uploads/*
 !.gitkeep
 .env
+.env.local
+.env.*.local
 .htaccess.local
+config.php
 

@@ -179,3 +179,24 @@ export const getAllNotifications = async (options = {}) => {
   }
 }
 
+/**
+ * Create bulk notifications (admin only)
+ * POST /api/notifications/bulk
+ * @param {Object} data - Notification data
+ * @param {string} data.title - Notification title
+ * @param {string} data.message - Notification message
+ * @param {string} data.type - Notification type (optional, defaults to 'announcement')
+ * @param {string} data.link - Optional link URL
+ * @param {Array<number>} data.user_ids - Array of user IDs (optional, if not provided sends to all users)
+ * @returns {Promise<Object>} Response with count and notifications array
+ */
+export const createBulkNotifications = async (data) => {
+  try {
+    const response = await api.post('/notifications/bulk', data)
+    return response.data || response
+  } catch (error) {
+    console.error('Error creating bulk notifications:', error)
+    throw error
+  }
+}
+

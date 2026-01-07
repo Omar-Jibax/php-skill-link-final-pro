@@ -301,9 +301,23 @@ class ProjectService
         // Only include fields that exist in the projects table
         $allowedFields = [
             'owner_id', 'title', 'summary', 'description', 'image_url',
-            'visibility', 'status', 'deadline', 'progress', 'updated_by'
+            'visibility', 'status', 'deadline', 'progress', 'updated_by', 'max_requests'
         ];
         $projectData = array_intersect_key($data, array_flip($allowedFields));
+        
+        // Validate max_requests if provided
+        if (isset($projectData['max_requests'])) {
+            // Allow null for unlimited, or positive integer
+            if ($projectData['max_requests'] !== null) {
+                $maxRequests = (int)$projectData['max_requests'];
+                if ($maxRequests < 1) {
+                    throw new ValidationException('Invalid max_requests value', [
+                        'max_requests' => ['Maximum requests must be at least 1, or leave empty for unlimited']
+                    ]);
+                }
+                $projectData['max_requests'] = $maxRequests;
+            }
+        }
         
         // Remove any null values that shouldn't be inserted
         $projectData = array_filter($projectData, function($value) {
@@ -366,7 +380,8 @@ class ProjectService
             'visibility' => 'max:20',
             'status' => 'max:20',
             'progress' => 'numeric',
-            'updated_by' => 'numeric'
+            'updated_by' => 'numeric',
+            'max_requests' => 'numeric'
         ]);
 
         if (!empty($errors)) {
@@ -415,14 +430,35 @@ class ProjectService
         // Only include fields that exist in the projects table
         $allowedFields = [
             'title', 'summary', 'description', 'image_url',
-            'visibility', 'status', 'deadline', 'progress', 'updated_by'
+            'visibility', 'status', 'deadline', 'progress', 'updated_by', 'max_requests'
         ];
         $projectData = array_intersect_key($data, array_flip($allowedFields));
         
+        // Validate max_requests if provided
+        if (isset($projectData['max_requests'])) {
+            // Allow null for unlimited, or positive integer
+            if ($projectData['max_requests'] !== null && $projectData['max_requests'] !== '') {
+                $maxRequests = (int)$projectData['max_requests'];
+                if ($maxRequests < 1) {
+                    throw new ValidationException('Invalid max_requests value', [
+                        'max_requests' => ['Maximum requests must be at least 1, or leave empty for unlimited']
+                    ]);
+                }
+                $projectData['max_requests'] = $maxRequests;
+            } else {
+                // Set to null for unlimited
+                $projectData['max_requests'] = null;
+            }
+        }
+        
         // Remove any null values and non-scalar values that shouldn't be updated
-        $projectData = array_filter($projectData, function($value) {
+        // But keep max_requests even if null (to allow setting to unlimited)
+        $projectData = array_filter($projectData, function($value, $key) {
+            if ($key === 'max_requests') {
+                return true; // Always include max_requests, even if null
+            }
             return $value !== null && !is_array($value) && !is_object($value);
-        });
+        }, ARRAY_FILTER_USE_BOTH);
 
         // Update the project
         $updatedProject = $this->projectRepository->update($id, $projectData);

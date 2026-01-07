@@ -3,8 +3,6 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   ArrowLeft,
-  Share2,
-  MoreVertical,
   ExternalLink,
   Github,
   Figma,
@@ -31,6 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog'
 import { getProject, getProjectMembers, getProjectSkills, requestToJoinProject, deleteProject } from '@/services/projectService'
+import { getProjectTasks } from '@/services/taskService'
 import { getNotifications } from '@/services/notificationService'
 import { useAuth } from '@/hooks/useAuth'
 import { showSuccess, showError, showWarning, showInfo } from '@/lib/toast'
@@ -49,6 +48,7 @@ const ProjectDetails = () => {
   const [project, setProject] = useState(null)
   const [members, setMembers] = useState([])
   const [skills, setSkills] = useState([])
+  const [tasks, setTasks] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('overview')
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -58,16 +58,44 @@ const ProjectDetails = () => {
   const [permissionsModalMember, setPermissionsModalMember] = useState(null)
   const [projectActivity, setProjectActivity] = useState([])
   const [loadingActivity, setLoadingActivity] = useState(false)
+  const [isRequestLimitReached, setIsRequestLimitReached] = useState(false)
 
   useEffect(() => {
     loadProject()
   }, [id])
 
   useEffect(() => {
-    if (project?.owner_id && user?.id && project.owner_id === user.id && id) {
+    if (!project || !user) return
+    
+    // Calculate isOwner inline to avoid reference error
+    const checkIsOwner = () => {
+      if (!project?.owner_id || !user?.id) return false
+      const ownerId = project.owner_id
+      const userId = user.id
+      if (typeof ownerId === 'number' && typeof userId === 'number') {
+        return ownerId === userId
+      }
+      if (typeof ownerId === 'string' && typeof userId === 'string') {
+        return ownerId === userId
+      }
+      const ownerNum = Number(ownerId)
+      const userNum = Number(userId)
+      if (!isNaN(ownerNum) && !isNaN(userNum)) {
+        return ownerNum === userNum
+      }
+      return String(ownerId) === String(userId)
+    }
+    
+    const isOwnerCheck = checkIsOwner()
+    
+    if (project?.owner_id && user?.id && isOwnerCheck && id) {
       loadPendingRequestsCount()
     }
-  }, [project?.owner_id, user?.id, id])
+    // Also check limit for non-owners
+    if (project && !isOwnerCheck && project.max_requests !== null && project.max_requests !== undefined) {
+      loadPendingRequestsCount()
+    }
+  }, [project?.owner_id, project?.max_requests, user?.id, id, project, user])
 
   useEffect(() => {
     if (id && user?.id && project && activeTab === 'activity') {
@@ -78,20 +106,74 @@ const ProjectDetails = () => {
   const loadProject = async () => {
     setLoading(true)
     try {
-      const [projectData, membersData, skillsData] = await Promise.all([
+      const [projectData, membersData, skillsData, tasksData] = await Promise.all([
         getProject(id),
         getProjectMembers(id),
         getProjectSkills(id),
+        getProjectTasks(id).catch(() => []), // Load tasks, default to empty array on error
       ])
       setProject(projectData)
       setMembers(membersData)
       setSkills(skillsData)
+      setTasks(Array.isArray(tasksData) ? tasksData : [])
     } catch (error) {
       console.error('Error loading project:', error)
     } finally {
       setLoading(false)
     }
   }
+
+  // Normalize task status (similar to TasksTab)
+  const normalizeTaskStatus = (status) => {
+    if (!status) return ''
+    const normalized = String(status).toLowerCase().trim()
+    if (normalized === 'done' || normalized === 'completed' || normalized === 'complete') return 'done'
+    if (normalized === 'in_progress' || normalized === 'inprogress' || normalized === 'in progress') return 'in_progress'
+    if (normalized === 'todo' || normalized === 'to do' || normalized === 'to_do') return 'todo'
+    return normalized
+  }
+
+  // Calculate progress based on completed tasks
+  const calculateProgress = () => {
+    if (!tasks || tasks.length === 0) {
+      return project?.progress || 0
+    }
+    
+    const completedTasks = tasks.filter(t => {
+      const status = normalizeTaskStatus(t.status)
+      return status === 'done'
+    }).length
+    const totalTasks = tasks.length
+    return totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+  }
+
+  const projectProgress = calculateProgress()
+
+  // Determine effective project status based on task completion
+  const getEffectiveStatus = () => {
+    // If project is explicitly cancelled, return cancelled
+    if (project?.status?.toLowerCase() === 'cancelled') {
+      return 'cancelled'
+    }
+    
+    // If we have tasks, check if all are completed
+    if (tasks && tasks.length > 0) {
+      const completedTasks = tasks.filter(t => {
+        const status = normalizeTaskStatus(t.status)
+        return status === 'done'
+      }).length
+      
+      // If all tasks are completed, project is effectively completed
+      if (completedTasks === tasks.length && tasks.length > 0) {
+        return 'completed'
+      }
+    }
+    
+    // Otherwise, use the database status (or default to 'ongoing')
+    return project?.status?.toLowerCase() || 'ongoing'
+  }
+
+  const effectiveStatus = getEffectiveStatus()
 
   const loadPendingRequestsCount = async () => {
     try {
@@ -100,12 +182,22 @@ const ProjectDetails = () => {
       // Filter to show only pending requests (where sender is not the owner)
       const pending = allInvitations.filter(inv =>
         inv.status === 'pending' &&
-        inv.sender_id !== project?.owner_id
+        inv.sender_id !== project?.owner_id &&
+        inv.receiver_id === project?.owner_id
       )
-      setPendingRequestsCount(pending.length)
+      const count = pending.length
+      setPendingRequestsCount(count)
+      
+      // Check if request limit is reached
+      if (project?.max_requests !== null && project?.max_requests !== undefined) {
+        setIsRequestLimitReached(count >= project.max_requests)
+      } else {
+        setIsRequestLimitReached(false)
+      }
     } catch (error) {
       console.error('Error loading pending requests count:', error)
       setPendingRequestsCount(0)
+      setIsRequestLimitReached(false)
     }
   }
 
@@ -435,24 +527,6 @@ const ProjectDetails = () => {
           >
             <ArrowLeft className="w-5 h-5 text-white" />
           </Button>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="bg-gray-800/90 dark:bg-gray-900/90 backdrop-blur-sm hover:bg-gray-700 dark:hover:bg-gray-800 shadow-lg rounded-full transition-all hover:scale-110"
-              title="Share project"
-            >
-              <Share2 className="w-5 h-5 text-white" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="bg-gray-800/90 dark:bg-gray-900/90 backdrop-blur-sm hover:bg-gray-700 dark:hover:bg-gray-800 shadow-lg rounded-full transition-all hover:scale-110"
-              title="More options"
-            >
-              <MoreVertical className="w-5 h-5 text-white" />
-            </Button>
-          </div>
         </div>
 
         {/* Project Info Overlay */}
@@ -461,11 +535,11 @@ const ProjectDetails = () => {
             <div className="flex items-end justify-between">
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-4">
-                  <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(project.status)}`}>
-                    {project.status === 'ongoing' && <Clock className="w-3 h-3" />}
-                    {project.status === 'completed' && <CheckCircle2 className="w-3 h-3" />}
-                    {project.status === 'cancelled' && <X className="w-3 h-3" />}
-                    {project.status?.charAt(0).toUpperCase() + project.status?.slice(1)}
+                  <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(effectiveStatus)}`}>
+                    {effectiveStatus === 'ongoing' && <Clock className="w-3 h-3" />}
+                    {effectiveStatus === 'completed' && <CheckCircle2 className="w-3 h-3" />}
+                    {effectiveStatus === 'cancelled' && <X className="w-3 h-3" />}
+                    {effectiveStatus?.charAt(0).toUpperCase() + effectiveStatus?.slice(1)}
                   </span>
                   <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/20 dark:bg-background/20 backdrop-blur-sm text-white border border-white/30">
                     {getVisibilityIcon(project.visibility)}
@@ -520,14 +594,39 @@ const ProjectDetails = () => {
               </Button>
             </>
           ) : !isMember ? (
-            <Button
-              onClick={handleRequestToJoin}
-              size="lg"
-              className="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white shadow-lg hover:shadow-xl transition-all"
-            >
-              <UserPlus className="w-5 h-5 mr-2" />
-              Request to Join
-            </Button>
+            <>
+              {project.max_requests !== null && project.max_requests !== undefined && (
+                <div className="w-full md:w-auto">
+                  <span className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium ${
+                    isRequestLimitReached
+                      ? 'bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/30'
+                      : 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-500/30'
+                  }`}>
+                    {isRequestLimitReached ? (
+                      <>
+                        <X className="w-4 h-4" />
+                        Closed ({pendingRequestsCount} / {project.max_requests})
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        Open ({pendingRequestsCount} / {project.max_requests})
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+              <Button
+                onClick={handleRequestToJoin}
+                size="lg"
+                disabled={isRequestLimitReached}
+                className="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                title={isRequestLimitReached ? 'This project has reached the maximum number of allowed requests and is no longer accepting new participants.' : 'Request to join this project'}
+              >
+                <UserPlus className="w-5 h-5 mr-2" />
+                {isRequestLimitReached ? 'Requests Closed' : 'Request to Join'}
+              </Button>
+            </>
           ) : (
             <Button
               onClick={() => navigate(`/projects/${id}/tasks`)}
@@ -547,7 +646,7 @@ const ProjectDetails = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-gray-600 dark:text-foreground/70 mb-1">Progress</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-foreground">{project.progress || 0}%</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-foreground">{projectProgress}%</p>
                 </div>
                 <TrendingUp className="w-8 h-8 text-blue-500 opacity-50" />
               </div>
@@ -663,7 +762,7 @@ const ProjectDetails = () => {
                     Project Progress
                   </CardTitle>
                   <span className="text-2xl font-bold text-gray-900 dark:text-foreground">
-                    {project.progress || 0}%
+                    {projectProgress}%
                   </span>
                 </div>
               </CardHeader>
@@ -672,17 +771,25 @@ const ProjectDetails = () => {
                   <div className="w-full bg-gray-200 dark:bg-secondary rounded-full h-4 overflow-hidden shadow-inner">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${project.progress || 0}%` }}
+                      animate={{ width: `${projectProgress}%` }}
                       transition={{ duration: 1, ease: "easeOut" }}
-                      className="h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full shadow-lg"
+                      className="h-full rounded-full shadow-lg"
+                      style={{
+                        background: 'linear-gradient(to right, #3b82f6, #8b5cf6, #10b981)'
+                      }}
                     />
                   </div>
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-gray-600 dark:text-foreground/70">Completion Status</span>
                     <span className="font-semibold text-gray-900 dark:text-foreground">
-                      {project.progress || 0}% Complete
+                      {projectProgress}% Complete
                     </span>
                   </div>
+                  {tasks.length > 0 && (
+                    <div className="text-xs text-gray-500 dark:text-foreground/60 pt-2 border-t border-gray-200 dark:border-gray-700">
+                      {tasks.filter(t => normalizeTaskStatus(t.status) === 'done').length} of {tasks.length} tasks completed
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

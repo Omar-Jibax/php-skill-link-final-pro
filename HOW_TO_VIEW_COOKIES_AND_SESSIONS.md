@@ -393,3 +393,9 @@ fetch('http://localhost/student_skill_link/backend/public/api/debug/auth', {
 This gives you a complete view of your authentication state!
 
 
+
+
+
+
+
+

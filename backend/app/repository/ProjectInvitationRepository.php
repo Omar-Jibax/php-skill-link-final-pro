@@ -114,6 +114,37 @@ class ProjectInvitationRepository
     }
 
     /**
+     * Count pending requests for a project (where sender is not the owner)
+     * 
+     * @param int $projectId Project ID
+     * @param int $ownerId Project owner ID
+     * @return int Number of pending requests
+     */
+    public function countPendingRequests($projectId, $ownerId)
+    {
+        try {
+            // Use Database directly to avoid reflection issues
+            $db = \App\Core\Database::getInstance();
+            
+            $stmt = $db->prepare("
+                SELECT COUNT(*) as count 
+                FROM project_invitations 
+                WHERE project_id = ? 
+                AND sender_id != ? 
+                AND receiver_id = ? 
+                AND status = 'pending'
+            ");
+            $stmt->execute([$projectId, $ownerId, $ownerId]);
+            $result = $stmt->fetch(\PDO::FETCH_ASSOC);
+            return (int)($result['count'] ?? 0);
+        } catch (\Exception $e) {
+            // Log error and return 0 to prevent blocking requests
+            error_log('Error counting pending requests: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * Create a new invitation
      * 
      * @param array $data Invitation data (must include 'project_id', 'sender_id', 'receiver_id')

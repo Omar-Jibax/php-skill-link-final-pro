@@ -9,14 +9,9 @@ import {
   Clock,
   Circle,
   MoreVertical,
-  MessageSquare,
   UserPlus,
   X,
-  Send,
-  Paperclip,
-  Smile,
   FileText,
-  Folder,
   Link as LinkIcon,
   Github,
   TrendingUp,
@@ -36,9 +31,7 @@ import BottomNav from '@/components/layout/BottomNav'
 import CollaborationHeader from '@/components/collaboration/CollaborationHeader'
 import TeamMembersSidebar from '@/components/collaboration/TeamMembersSidebar'
 import OverviewTab from '@/components/collaboration/OverviewTab'
-import ChatTab from '@/components/collaboration/ChatTab'
 import TasksTab from '@/components/collaboration/TasksTab'
-import FilesTab from '@/components/collaboration/FilesTab'
 import SkillsProgressTab from '@/components/collaboration/SkillsProgressTab'
 
 const CollaborationWorkspace = () => {
@@ -58,14 +51,19 @@ const CollaborationWorkspace = () => {
     loadCollaborationData()
   }, [projectId])
 
-  // Reset active tab if viewer tries to access hidden tabs
+  // Reset active tab if viewer tries to access hidden tabs or if chat/files tabs are accessed
   useEffect(() => {
     if (userRole === 'viewer' && activeTab !== 'overview') {
+      setActiveTab('overview')
+    } else if (activeTab === 'chat' || activeTab === 'files') {
+      // Redirect to overview if chat or files tabs are accessed (they've been removed)
       setActiveTab('overview')
     }
   }, [userRole, activeTab])
 
   const loadCollaborationData = async () => {
+    console.log('=== LOADING COLLABORATION DATA ===')
+    console.log('Project ID:', projectId)
     setLoading(true)
     try {
       const [projectData, membersData, tasksData, permissionsData] = await Promise.all([
@@ -74,9 +72,17 @@ const CollaborationWorkspace = () => {
         getProjectTasks(projectId),
         getUserPermissions(projectId).catch(() => null) // Gracefully handle if endpoint doesn't exist
       ])
+      
+      console.log('Loaded tasks data:', tasksData)
+      console.log('Tasks count:', tasksData?.length || 0)
+      if (tasksData && tasksData.length > 0) {
+        console.log('Task statuses:', tasksData.map(t => ({ id: t.id, title: t.title, status: t.status })))
+      }
+      
       setProject(projectData)
       setMembers(membersData || [])
       setTasks(tasksData || [])
+      console.log('=== END LOADING DATA ===')
       
       // Determine user role and permissions
       if (permissionsData) {
@@ -185,29 +191,15 @@ const CollaborationWorkspace = () => {
                   <FileText className="w-4 h-4 mr-2" />
                   Overview
                 </TabsTrigger>
-                {/* Chat, Tasks, Files, Skills tabs - Hidden for viewers */}
+                {/* Tasks, Skills tabs - Hidden for viewers */}
                 {!isViewer && (
                   <>
-                    <TabsTrigger 
-                      value="chat"
-                      className="data-[state=active]:bg-blue-500/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 rounded-lg px-4 py-2"
-                    >
-                      <MessageSquare className="w-4 h-4 mr-2" />
-                      Chat
-                    </TabsTrigger>
                     <TabsTrigger 
                       value="tasks"
                       className="data-[state=active]:bg-blue-500/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 rounded-lg px-4 py-2"
                     >
                       <CheckCircle2 className="w-4 h-4 mr-2" />
                       Tasks
-                    </TabsTrigger>
-                    <TabsTrigger 
-                      value="files"
-                      className="data-[state=active]:bg-blue-500/10 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 rounded-lg px-4 py-2"
-                    >
-                      <Folder className="w-4 h-4 mr-2" />
-                      Files
                     </TabsTrigger>
                     <TabsTrigger 
                       value="skills"
@@ -231,17 +223,9 @@ const CollaborationWorkspace = () => {
                 />
               </TabsContent>
 
-              {/* Chat, Tasks, Files, Skills tabs - Hidden for viewers */}
+              {/* Tasks, Skills tabs - Hidden for viewers */}
               {!isViewer && (
                 <>
-                  <TabsContent value="chat" className="mt-0 h-full">
-                    <ChatTab 
-                      projectId={projectId}
-                      currentUserId={user?.id}
-                      members={members}
-                    />
-                  </TabsContent>
-
                   <TabsContent value="tasks" className="mt-0 h-full">
                     <TasksTab 
                       projectId={projectId}
@@ -254,15 +238,6 @@ const CollaborationWorkspace = () => {
                       canDeleteTasks={canDeleteTasks}
                       canAssignTasks={canAssignTasks}
                       onTaskUpdate={loadCollaborationData}
-                    />
-                  </TabsContent>
-
-                  <TabsContent value="files" className="mt-0 h-full">
-                    <FilesTab 
-                      projectId={projectId}
-                      project={project}
-                      isOwner={isOwner}
-                      isMember={isMember}
                     />
                   </TabsContent>
 

@@ -1,8 +1,31 @@
+import { useState, useEffect } from 'react'
 import { Calendar, Target, Award, BarChart3, Users, CheckCircle2, Clock } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { motion } from 'framer-motion'
+import { getProjectSkills } from '@/services/projectService'
 
 const OverviewTab = ({ project, members, tasks, isViewer }) => {
+  const [projectSkills, setProjectSkills] = useState([])
+  const [loadingSkills, setLoadingSkills] = useState(true)
+
+  useEffect(() => {
+    const fetchProjectSkills = async () => {
+      if (project?.id) {
+        try {
+          setLoadingSkills(true)
+          const skills = await getProjectSkills(project.id)
+          setProjectSkills(skills || [])
+        } catch (error) {
+          console.error('Error fetching project skills:', error)
+          setProjectSkills([])
+        } finally {
+          setLoadingSkills(false)
+        }
+      }
+    }
+
+    fetchProjectSkills()
+  }, [project?.id])
   const calculateProgress = () => {
     if (!tasks || tasks.length === 0) return project?.progress || 0
     
@@ -18,8 +41,8 @@ const OverviewTab = ({ project, members, tasks, isViewer }) => {
   const todoTasks = tasks?.filter(t => t.status === 'todo').length || 0
 
   const getRequiredSkills = () => {
-    // Extract skills from project if available
-    return project?.skills || []
+    // Return fetched project skills
+    return projectSkills || []
   }
 
   const formatDate = (dateString) => {
@@ -137,7 +160,12 @@ const OverviewTab = ({ project, members, tasks, isViewer }) => {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {getRequiredSkills().length > 0 ? (
+          {loadingSkills ? (
+            <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 text-sm">
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-orange-500"></div>
+              <span>Loading skills...</span>
+            </div>
+          ) : getRequiredSkills().length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {getRequiredSkills().map((projectSkill, idx) => {
                 const skill = projectSkill.skill || projectSkill

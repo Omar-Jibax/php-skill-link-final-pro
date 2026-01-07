@@ -111,14 +111,31 @@ class ConnectionService
      * 
      * @param int $userId User ID
      * @param string|null $type Optional: filter by connection type (e.g., 'request')
+     * @param string|null $role Optional: filter by role - 'mentor' (only where user is target), 'mentee' (only where user is initiator), or null (both)
      * @return array List of accepted connections (with user data)
      */
-    public function getAcceptedConnections($userId, $type = null)
+    public function getAcceptedConnections($userId, $type = null, $role = null)
     {
         $connections = $this->connectionRepository->getAcceptedConnections($userId, $type);
+        
+        // Filter by role if specified
+        if ($role === 'mentor') {
+            // Only connections where user is the target (mentor received requests)
+            $connections = array_values(array_filter($connections, function($conn) use ($userId) {
+                return $conn['target_user_id'] == $userId && $conn['user_id'] != $userId;
+            }));
+        } elseif ($role === 'mentee') {
+            // Only connections where user is the initiator (student sent requests)
+            $connections = array_values(array_filter($connections, function($conn) use ($userId) {
+                return $conn['user_id'] == $userId && $conn['target_user_id'] != $userId;
+            }));
+        }
+        
         $connectionsWithUsers = $this->connectionRepository->attachUsersToMany($connections);
 
         // Deduplicate logic: Group by the "other" user to ensure unique list
+        // For mentors viewing mentees: keep connections where mentor is target_user_id
+        // For students viewing mentors: keep connections where student is user_id
         $uniqueUsers = [];
         foreach ($connectionsWithUsers as $connection) {
             // Determine who the "other" person is (the one we are connected to)
@@ -130,13 +147,47 @@ class ConnectionService
             // Skip if the other user is the same as the current user (shouldn't happen, but safety check)
             if ($otherUserId == $userId) continue;
 
+            // Ensure user data is properly attached
+            // For mentors (target_user_id = userId), the mentee is in connection['user']
+            // For students (user_id = userId), the mentor is in connection['target_user']
+            if ($isInitiator) {
+                // User is the initiator, so the other person is the target_user
+                $otherUser = $connection['target_user'] ?? null;
+            } else {
+                // User is the target, so the other person is the initiator (user)
+                $otherUser = $connection['user'] ?? null;
+            }
+
+            // If user data is missing, try to fetch it
+            if (!$otherUser || !isset($otherUser['id'])) {
+                $otherUser = $this->connectionRepository->getUserById($otherUserId);
+                if (!$otherUser) {
+                    // Skip if user doesn't exist
+                    continue;
+                }
+                unset($otherUser['password_hash']); // Remove password for security
+            }
+
+            // Verify the user ID matches
+            if (!isset($otherUser['id']) || $otherUser['id'] != $otherUserId) {
+                continue;
+            }
+
             if (!isset($uniqueUsers[$otherUserId])) {
                 // Initialize with this connection info
                 $uniqueUsers[$otherUserId] = $connection;
                 $uniqueUsers[$otherUserId]['connection_count'] = 1;
                 
-                // Add a helper field 'mentee' or 'mentor' for easier frontend access if needed,
-                // but preserving the original structure is safest.
+                // Ensure the 'user' field points to the correct person for frontend
+                // For mentors viewing mentees: connection.user should be the mentee
+                // For students viewing mentors: connection.target_user should be the mentor
+                if (!$isInitiator) {
+                    // Mentor viewing mentees: ensure 'user' field is the mentee
+                    $uniqueUsers[$otherUserId]['user'] = $otherUser;
+                } else {
+                    // Student viewing mentors: ensure 'target_user' field is the mentor
+                    $uniqueUsers[$otherUserId]['target_user'] = $otherUser;
+                }
             } else {
                 // Just increment count for duplicates
                 $uniqueUsers[$otherUserId]['connection_count']++;

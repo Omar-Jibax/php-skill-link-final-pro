@@ -62,10 +62,10 @@ const HowItWorks = () => {
           transition={{ duration: 0.6 }}
           className="text-center mb-12 md:mb-16"
         >
-          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-4">
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-4">
             How It Works
           </h2>
-          <p className="text-lg md:text-xl text-white/70 max-w-2xl mx-auto">
+          <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
             Get started in three simple steps
           </p>
         </motion.div>
@@ -90,12 +90,12 @@ const HowItWorks = () => {
                     {step.number}
                   </motion.div>
                   <div className="text-6xl mb-4">{step.illustration}</div>
-                  <CardTitle className="text-white text-xl md:text-2xl">
+                  <CardTitle className="text-gray-900 dark:text-white text-xl md:text-2xl">
                     {step.title}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-white/70 text-center">
+                  <CardDescription className="text-gray-600 dark:text-gray-300 text-center">
                     {step.description}
                   </CardDescription>
                 </CardContent>

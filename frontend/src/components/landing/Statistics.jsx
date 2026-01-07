@@ -59,7 +59,7 @@ const Statistics = () => {
               >
                 {stat.value}
               </motion.div>
-              <div className="text-lg md:text-xl text-white/70">{stat.label}</div>
+              <div className="text-lg md:text-xl text-gray-600 dark:text-gray-300">{stat.label}</div>
             </motion.div>
           ))}
         </motion.div>

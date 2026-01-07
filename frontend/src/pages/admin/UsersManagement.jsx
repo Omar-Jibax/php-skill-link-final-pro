@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Plus, Search, User, Check, MoreVertical, Edit, Trash2, Mail, Shield, Calendar, AlertTriangle, XCircle } from 'lucide-react'
+import { Plus, Search, User, Check, MoreVertical, Edit, Trash2, Mail, Shield, Calendar, AlertTriangle, XCircle, Eye, EyeOff, GraduationCap, Lock, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog'
 import AdminPageLayout from '@/layouts/AdminPageLayout'
-import { getUsersAdmin, deleteUser, toggleUserVerification } from '@/services/adminService'
+import { getUsersAdmin, deleteUser, toggleUserVerification, createUser, getRoles } from '@/services/adminService'
 import { useAuth } from '@/hooks/useAuth'
 import { showError, showSuccess } from '@/lib/toast'
 
@@ -26,10 +26,30 @@ const UsersManagement = () => {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, userId: null, userName: null, userEmail: null })
   const [verifyDialog, setVerifyDialog] = useState({ open: false, userId: null, userName: null, action: null, currentStatus: null })
   const [deleting, setDeleting] = useState(false)
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [roles, setRoles] = useState([])
+  const [userForm, setUserForm] = useState({
+    full_name: '',
+    email: '',
+    password: '',
+    username: '',
+    university: '',
+    role_id: '',
+    status: 'active',
+    is_verified: false
+  })
 
   useEffect(() => {
     loadUsers()
   }, [currentPage, statusFilter, verifiedFilter, searchQuery])
+
+  useEffect(() => {
+    if (showCreateDialog) {
+      loadRoles()
+    }
+  }, [showCreateDialog])
 
   const loadUsers = async () => {
     setLoading(true)
@@ -48,6 +68,68 @@ const UsersManagement = () => {
       console.error('Error loading users:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadRoles = async () => {
+    try {
+      const data = await getRoles()
+      setRoles(Array.isArray(data) ? data : data.roles || [])
+    } catch (error) {
+      console.error('Error loading roles:', error)
+      showError('Failed to load roles')
+    }
+  }
+
+  const handleCreateUser = () => {
+    setShowCreateDialog(true)
+    setUserForm({
+      full_name: '',
+      email: '',
+      password: '',
+      username: '',
+      university: '',
+      role_id: '',
+      status: 'active',
+      is_verified: false
+    })
+  }
+
+  const handleSubmitUser = async (e) => {
+    e.preventDefault()
+    
+    if (!userForm.full_name || !userForm.email || !userForm.password) {
+      showError('Please fill in all required fields')
+      return
+    }
+
+    if (userForm.password.length < 6) {
+      showError('Password must be at least 6 characters')
+      return
+    }
+
+    setCreating(true)
+    try {
+      const userData = {
+        full_name: userForm.full_name.trim(),
+        email: userForm.email.trim().toLowerCase(),
+        password: userForm.password,
+        username: userForm.username.trim() || null,
+        university: userForm.university.trim() || null,
+        role_id: userForm.role_id ? parseInt(userForm.role_id) : null,
+        status: userForm.status,
+        is_verified: userForm.is_verified
+      }
+
+      await createUser(userData)
+      showSuccess('User created successfully!')
+      setShowCreateDialog(false)
+      loadUsers() // Refresh the list
+    } catch (error) {
+      console.error('Error creating user:', error)
+      showError(error.message || 'Failed to create user')
+    } finally {
+      setCreating(false)
     }
   }
 
@@ -189,7 +271,7 @@ const UsersManagement = () => {
       title="Users Management"
       headerActions={
         <Button
-          onClick={() => navigate('/admin/users/create')}
+          onClick={handleCreateUser}
           className="bg-blue-600 hover:bg-blue-700 text-white"
         >
           <Plus className="w-4 h-4 mr-2" />
@@ -680,6 +762,266 @@ const UsersManagement = () => {
               )}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create User Dialog */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent className="sm:max-w-[750px] bg-gradient-to-br from-white via-blue-50/30 to-indigo-50/30 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 border-0 shadow-2xl max-h-[90vh] overflow-y-auto p-0">
+          {/* Close Button */}
+          <DialogClose className="absolute right-4 top-4 z-10 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full p-2 transition-all duration-200" />
+          
+          {/* Header Section with Gradient Background */}
+          <div className="relative bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 p-8 pb-12 rounded-t-lg overflow-hidden">
+            {/* Decorative Elements */}
+            <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+            <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/10 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2"></div>
+            
+            <DialogHeader className="relative z-10">
+              <motion.div
+                initial={{ scale: 0, rotate: -180 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 15 }}
+                className="mx-auto mb-6 w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shadow-2xl ring-4 ring-white/30"
+              >
+                <UserPlus className="w-10 h-10 text-white drop-shadow-lg" />
+              </motion.div>
+              <DialogTitle className="text-3xl font-bold text-white text-center mb-2 drop-shadow-md">
+                Create New User
+              </DialogTitle>
+              <DialogDescription className="text-center text-white/90 text-base font-medium">
+                Register a new user account with custom settings
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+
+          {/* Form Content */}
+          <form onSubmit={handleSubmitUser} className="px-8 py-6 space-y-6">
+            {/* Full Name and Email Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                  Full Name <span className="text-red-500 font-bold">*</span>
+                </label>
+                <div className="relative">
+                  <User className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 z-10" />
+                  <Input
+                    value={userForm.full_name}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, full_name: e.target.value }))}
+                    placeholder="Enter full name"
+                    required
+                    className="pl-12 pr-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md"
+                  />
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                  Email <span className="text-red-500 font-bold">*</span>
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 z-10" />
+                  <Input
+                    type="email"
+                    value={userForm.email}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="user@example.com"
+                    required
+                    className="pl-12 pr-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md"
+                  />
+                </div>
+              </motion.div>
+            </div>
+
+            {/* Password and Username Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                  Password <span className="text-red-500 font-bold">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 z-10" />
+                  <Input
+                    type={showPassword ? 'text' : 'password'}
+                    value={userForm.password}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, password: e.target.value }))}
+                    placeholder="Minimum 6 characters"
+                    required
+                    minLength={6}
+                    className="pl-12 pr-12 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.4 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-pink-500"></span>
+                  Username <span className="text-xs text-gray-500 font-normal">(Optional)</span>
+                </label>
+                <Input
+                  value={userForm.username}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, username: e.target.value }))}
+                  placeholder="Enter username"
+                  className="px-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md"
+                />
+              </motion.div>
+            </div>
+
+            {/* University and Role Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-blue-500" />
+                  University <span className="text-xs text-gray-500 font-normal">(Optional)</span>
+                </label>
+                <Input
+                  value={userForm.university}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, university: e.target.value }))}
+                  placeholder="Enter university name"
+                  className="px-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md"
+                />
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.6 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-indigo-500" />
+                  Role
+                </label>
+                <select
+                  value={userForm.role_id}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, role_id: e.target.value }))}
+                  className="w-full px-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer"
+                >
+                  <option value="">Select a role (optional)</option>
+                  {roles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name} {role.role_level === 1 ? '(Admin)' : role.role_level === 2 ? '(Mentor)' : '(Student)'}
+                    </option>
+                  ))}
+                </select>
+              </motion.div>
+            </div>
+
+            {/* Status and Verification Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.7 }}
+              >
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">
+                  Status
+                </label>
+                <select
+                  value={userForm.status}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, status: e.target.value }))}
+                  className="w-full px-4 py-3 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.8 }}
+                className="flex items-end"
+              >
+                <label className="flex items-center gap-3 p-4 bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700 rounded-xl cursor-pointer hover:border-blue-300 dark:hover:border-blue-600 transition-all duration-200 shadow-sm hover:shadow-md w-full">
+                  <input
+                    type="checkbox"
+                    checked={userForm.is_verified}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, is_verified: e.target.checked }))}
+                    className="w-5 h-5 text-blue-600 rounded focus:ring-2 focus:ring-blue-500"
+                  />
+                  <div>
+                    <span className="block text-sm font-semibold text-gray-700 dark:text-gray-200">Verified Account</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">Mark user as verified</span>
+                  </div>
+                </label>
+              </motion.div>
+            </div>
+
+            {/* Footer with Buttons */}
+            <div className="sticky bottom-0 bg-gradient-to-t from-white via-white to-transparent dark:from-gray-900 dark:via-gray-900 dark:to-transparent pt-6 pb-4 border-t border-gray-200 dark:border-gray-700 mt-6">
+              <DialogFooter className="flex-col sm:flex-row gap-3 sm:gap-3 justify-center">
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowCreateDialog(false)}
+                    disabled={creating}
+                    className="w-full sm:w-auto px-8 py-3 border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl font-semibold transition-all duration-200 shadow-sm hover:shadow-md"
+                  >
+                    Cancel
+                  </Button>
+                </motion.div>
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Button
+                    type="submit"
+                    disabled={creating || !userForm.full_name || !userForm.email || !userForm.password}
+                    className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:via-indigo-700 hover:to-purple-700 text-white shadow-xl hover:shadow-2xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-semibold relative overflow-hidden group"
+                  >
+                    <span className="relative z-10 flex items-center">
+                      {creating ? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                          Creating...
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-5 h-5 mr-2" />
+                          Create User
+                        </>
+                      )}
+                    </span>
+                    <motion.div
+                      className="absolute inset-0 bg-gradient-to-r from-white/20 to-transparent"
+                      initial={{ x: '-100%' }}
+                      animate={creating ? { x: '100%' } : {}}
+                      transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
+                    />
+                  </Button>
+                </motion.div>
+              </DialogFooter>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </AdminPageLayout>

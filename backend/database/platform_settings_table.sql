@@ -32,3 +32,9 @@ INSERT INTO platform_settings (setting_key, setting_value, setting_type, descrip
 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
 
 
+
+
+
+
+
+

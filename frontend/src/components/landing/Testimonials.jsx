@@ -51,7 +51,7 @@ const Testimonials = () => {
           transition={{ duration: 0.6 }}
           className="text-center mb-12 md:mb-16"
         >
-          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-4">
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-4">
             What Our Users Say
           </h2>
         </motion.div>
@@ -70,14 +70,14 @@ const Testimonials = () => {
                   <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
                     <div className="text-6xl">{testimonials[currentIndex].avatar}</div>
                     <div className="flex-1 text-center md:text-left">
-                      <p className="text-lg md:text-xl text-white/90 mb-6 italic">
+                      <p className="text-lg md:text-xl text-gray-700 dark:text-gray-200 mb-6 italic">
                         "{testimonials[currentIndex].content}"
                       </p>
                       <div>
-                        <p className="font-semibold text-white text-lg">
+                        <p className="font-semibold text-gray-900 dark:text-white text-lg">
                           {testimonials[currentIndex].name}
                         </p>
-                        <p className="text-white/70">
+                        <p className="text-gray-600 dark:text-gray-300">
                           {testimonials[currentIndex].role}
                         </p>
                       </div>
@@ -94,7 +94,7 @@ const Testimonials = () => {
               variant="outline"
               size="icon"
               onClick={prevTestimonial}
-              className="border-white/20 text-white hover:bg-white/10"
+              className="border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
             >
               <ChevronLeft className="w-5 h-5" />
             </Button>
@@ -106,7 +106,7 @@ const Testimonials = () => {
                   className={`w-2 h-2 rounded-full transition-all ${
                     index === currentIndex
                       ? 'bg-primary w-8'
-                      : 'bg-white/30 hover:bg-white/50'
+                      : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
                   }`}
                   aria-label={`Go to testimonial ${index + 1}`}
                 />
@@ -116,7 +116,7 @@ const Testimonials = () => {
               variant="outline"
               size="icon"
               onClick={nextTestimonial}
-              className="border-white/20 text-white hover:bg-white/10"
+              className="border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
             >
               <ChevronRight className="w-5 h-5" />
             </Button>

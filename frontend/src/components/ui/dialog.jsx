@@ -25,7 +25,14 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
       className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4"
-      onClick={() => context.onOpenChange?.(false)}
+      onClick={(e) => {
+        // Don't close if clicking on a dropdown
+        if (e.target.closest('[data-assignee-dropdown]')) {
+          return
+        }
+        context.onOpenChange?.(false)
+      }}
+      style={{ pointerEvents: 'auto' }}
     >
       <motion.div
         ref={ref}
@@ -38,6 +45,7 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
           "bg-background rounded-lg w-full max-w-md shadow-2xl relative",
           className
         )}
+        style={{ zIndex: 51, pointerEvents: 'auto' }}
         {...props}
       >
         {children}

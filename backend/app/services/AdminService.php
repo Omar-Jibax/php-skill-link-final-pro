@@ -325,21 +325,34 @@ class AdminService
 
         try {
             // 1. Get recent notifications
+            // Use COALESCE to handle cases where full_name might not exist, fallback to email or username
             $stmt = $this->db->prepare("
-                SELECT n.*, u.full_name as user_name
+                SELECT n.*, 
+                       COALESCE(u.full_name, u.username, u.email, 'System') as user_name
                 FROM notifications n
                 LEFT JOIN users u ON n.user_id = u.id
+                WHERE n.message IS NOT NULL AND n.message != ''
                 ORDER BY n.created_at DESC
                 LIMIT ?
             ");
             $stmt->execute([$limit * 2]); // Get more to have variety
             $notifications = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
 
-            error_log('Notifications found: ' . count($notifications));
+            error_log('Notifications found for activity: ' . count($notifications));
 
             foreach ($notifications as $notification) {
                 $type = $notification['type'] ?? 'unknown';
-                $message = $notification['message'] ?? $notification['title'] ?? 'Activity';
+                // Prefer title over message for better display, but fallback to message
+                $message = !empty($notification['title']) 
+                    ? $notification['title'] 
+                    : ($notification['message'] ?? 'Activity');
+                
+                // If we have both title and message, combine them for better context
+                if (!empty($notification['title']) && !empty($notification['message']) && 
+                    $notification['title'] !== $notification['message']) {
+                    $message = $notification['title'] . ': ' . $notification['message'];
+                }
+                
                 $createdAt = $notification['created_at'] ?? date('Y-m-d H:i:s');
 
                 // Map notification types to activity types
@@ -357,23 +370,27 @@ class AdminService
         } catch (\Exception $e) {
             error_log('Error fetching notifications for activity: ' . $e->getMessage());
             error_log('Stack trace: ' . $e->getTraceAsString());
+            // Continue even if this fails - we'll still have other activities
         }
 
         try {
             // 2. Get recent user registrations
             $stmt = $this->db->prepare("
-                SELECT id, full_name, email, created_at
+                SELECT id, 
+                       COALESCE(full_name, username, email, 'Unknown User') as display_name,
+                       email, created_at
                 FROM users
+                WHERE status != 'deleted'
                 ORDER BY created_at DESC
                 LIMIT ?
             ");
             $stmt->execute([$limit]);
             $users = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
 
-            error_log('Users found: ' . count($users));
+            error_log('Users found for activity: ' . count($users));
 
             foreach ($users as $user) {
-                $userName = $user['full_name'] ?? $user['email'] ?? 'Unknown User';
+                $userName = $user['display_name'] ?? $user['email'] ?? 'Unknown User';
                 $createdAt = $user['created_at'] ?? date('Y-m-d H:i:s');
 
                 $activities[] = [
@@ -393,16 +410,18 @@ class AdminService
         try {
             // 3. Get recent project creations
             $stmt = $this->db->prepare("
-                SELECT p.id, p.title, p.created_at, u.full_name as creator_name
+                SELECT p.id, p.title, p.created_at, 
+                       COALESCE(u.full_name, u.username, u.email, 'Unknown') as creator_name
                 FROM projects p
                 LEFT JOIN users u ON p.creator_id = u.id
+                WHERE p.status != 'deleted'
                 ORDER BY p.created_at DESC
                 LIMIT ?
             ");
             $stmt->execute([$limit]);
             $projects = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
 
-            error_log('Projects found: ' . count($projects));
+            error_log('Projects found for activity: ' . count($projects));
 
             foreach ($projects as $project) {
                 $projectTitle = $project['title'] ?? 'Untitled Project';
@@ -427,7 +446,8 @@ class AdminService
             // 4. Get recent mentorship requests
             $stmt = $this->db->prepare("
                 SELECT c.id, c.status, c.type, c.created_at, 
-                       u1.full_name as requester_name, u2.full_name as mentor_name
+                       COALESCE(u1.full_name, u1.username, u1.email, 'Unknown') as requester_name,
+                       COALESCE(u2.full_name, u2.username, u2.email, 'Unknown') as mentor_name
                 FROM connections c
                 LEFT JOIN users u1 ON c.user_id = u1.id
                 LEFT JOIN users u2 ON c.connected_user_id = u2.id
@@ -438,7 +458,7 @@ class AdminService
             $stmt->execute([$limit]);
             $connections = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
 
-            error_log('Connections found: ' . count($connections));
+            error_log('Connections found for activity: ' . count($connections));
 
             foreach ($connections as $connection) {
                 $requesterName = $connection['requester_name'] ?? 'Unknown';
@@ -480,13 +500,19 @@ class AdminService
         });
 
         // Log for debugging
-        error_log('Recent Activity Count: ' . count($activities));
+        error_log('Recent Activity - Total Count: ' . count($activities));
+        error_log('Recent Activity - Requested Limit: ' . $limit);
         if (count($activities) > 0) {
-            error_log('Sample Activity: ' . json_encode($activities[0]));
+            error_log('Recent Activity - Sample (First): ' . json_encode($activities[0]));
+            error_log('Recent Activity - Sample (Last): ' . json_encode($activities[count($activities) - 1]));
+        } else {
+            error_log('Recent Activity - No activities found. Check database for notifications, users, projects, and connections.');
         }
 
-        // Return only the requested limit
-        return array_slice($activities, 0, $limit);
+        // Return only the requested limit (or all if less than limit)
+        $result = array_slice($activities, 0, $limit);
+        error_log('Recent Activity - Returning: ' . count($result) . ' activities');
+        return $result;
     }
 
     /**

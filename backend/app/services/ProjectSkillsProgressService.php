@@ -75,7 +75,7 @@ class ProjectSkillsProgressService
         $teamSkills = $this->calculateTeamSkills($members, $projectSkillIds);
 
         // Calculate summary
-        $summary = $this->calculateSummary($userSkillsProgress, $teamSkills, $completedTasks);
+        $summary = $this->calculateSummary($userSkillsProgress, $teamSkills, $completedTasks, $userId);
 
         return [
             'user_skills' => $userSkillsProgress,
@@ -241,9 +241,10 @@ class ProjectSkillsProgressService
      * @param array $userSkills User skills progress
      * @param array $teamSkills Team skills
      * @param array $completedTasks Completed tasks
+     * @param int|null $userId Current user ID (optional, for counting user's tasks)
      * @return array Summary data
      */
-    private function calculateSummary($userSkills, $teamSkills, $completedTasks)
+    private function calculateSummary($userSkills, $teamSkills, $completedTasks, $userId = null)
     {
         $skillsImproved = count(array_filter($userSkills, function($skill) {
             return ($skill['improvement'] ?? 0) > 0;
@@ -253,10 +254,20 @@ class ProjectSkillsProgressService
             return $skill['improvement'] ?? 0;
         }, $userSkills));
 
+        // Count user's completed tasks (if userId provided)
+        $userCompletedTasksCount = 0;
+        if ($userId) {
+            $userCompletedTasksCount = count(array_filter($completedTasks, function($task) use ($userId) {
+                $assigneeIds = json_decode($task['assignee_ids'] ?? '[]', true);
+                $isAssigned = in_array($userId, $assigneeIds ?? []);
+                return $isAssigned || ($task['created_by'] ?? null) == $userId;
+            }));
+        }
+
         return [
             'skills_improved' => $skillsImproved,
             'team_skills_count' => count($teamSkills),
-            'tasks_completed_total' => count($completedTasks),
+            'tasks_completed_total' => $userId ? $userCompletedTasksCount : count($completedTasks),
             'level_increases_total' => round($levelIncreasesTotal, 1)
         ];
     }

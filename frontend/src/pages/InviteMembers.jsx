@@ -23,7 +23,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getUsers, sendProjectInvitation, getProject, getProjectSkills } from '@/services/projectService'
+import { getUsers, sendProjectInvitation, getProject, getProjectSkills, getProjectMembers } from '@/services/projectService'
 import { getUserSkills } from '@/services/skillService'
 import { useAuth } from '@/hooks/useAuth'
 import { showSuccess, showError, showWarning } from '@/lib/toast'
@@ -37,6 +37,7 @@ const InviteMembers = () => {
   const [users, setUsers] = useState([])
   const [project, setProject] = useState(null)
   const [projectSkills, setProjectSkills] = useState([])
+  const [projectMembers, setProjectMembers] = useState([])
   const [invitedUsers, setInvitedUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState({})
@@ -48,17 +49,20 @@ const InviteMembers = () => {
     if (projectId) {
       loadProject()
       loadProjectSkills()
+      loadProjectMembers()
     }
+    // Load all users immediately on mount
     loadUsers()
   }, [projectId])
 
   useEffect(() => {
+    // Debounce search queries, but load immediately if search is cleared
     const debounceTimer = setTimeout(() => {
       loadUsers()
-    }, 300)
+    }, searchQuery ? 300 : 0)
 
     return () => clearTimeout(debounceTimer)
-  }, [searchQuery, skillFilter, roleFilter])
+  }, [searchQuery, skillFilter, roleFilter, projectMembers, project])
 
   const loadProject = async () => {
     try {
@@ -92,6 +96,25 @@ const InviteMembers = () => {
       console.error('Error loading project skills:', error)
       // Don't show error to user - just use empty array for skills
       setProjectSkills([])
+    }
+  }
+
+  const loadProjectMembers = async () => {
+    try {
+      const data = await getProjectMembers(projectId)
+      // Ensure we're using the actual project members data from API
+      if (Array.isArray(data)) {
+        setProjectMembers(data)
+      } else if (data && Array.isArray(data.data)) {
+        setProjectMembers(data.data)
+      } else {
+        console.warn('Invalid project members data format:', data)
+        setProjectMembers([])
+      }
+    } catch (error) {
+      console.error('Error loading project members:', error)
+      // Don't show error to user - just use empty array for members
+      setProjectMembers([])
     }
   }
 
@@ -130,8 +153,11 @@ const InviteMembers = () => {
     setLoading(true)
     try {
       const filters = {
-        search: searchQuery,
         exclude: user?.id,
+      }
+      // Only add search filter if there's a search query
+      if (searchQuery && searchQuery.trim()) {
+        filters.search = searchQuery.trim()
       }
       const data = await getUsers(filters)
       
@@ -148,21 +174,54 @@ const InviteMembers = () => {
         usersList = []
       }
       
-      // Filter out the project owner from the list (they can't invite themselves)
-      const filteredData = usersList.filter(u => {
-        if (!project?.owner_id || !u?.id) return true
+      // Get list of existing member user IDs (including owner)
+      const existingMemberIds = new Set()
+      
+      // Add owner ID
+      if (project?.owner_id) {
         const ownerId = project.owner_id
-        const userId = u.id
+        existingMemberIds.add(String(ownerId))
+        existingMemberIds.add(Number(ownerId))
+      }
+      
+      // Add existing project member user IDs
+      projectMembers.forEach(member => {
+        const memberUserId = member.user_id || member.user?.id
+        if (memberUserId) {
+          existingMemberIds.add(String(memberUserId))
+          existingMemberIds.add(Number(memberUserId))
+        }
+      })
+      
+      // Filter out the project owner and existing members from the list
+      const filteredData = usersList.filter(u => {
+        if (!u?.id) return true
         
-        // Try numeric comparison
-        const ownerNum = Number(ownerId)
-        const userNum = Number(userId)
-        if (!isNaN(ownerNum) && !isNaN(userNum)) {
-          return ownerNum !== userNum
+        const userId = u.id
+        const userIdStr = String(userId)
+        const userIdNum = Number(userId)
+        
+        // Check if user is owner or already a member
+        if (existingMemberIds.has(userIdStr) || existingMemberIds.has(userIdNum)) {
+          return false
         }
         
-        // Fallback to string comparison
-        return String(ownerId) !== String(userId)
+        // Additional check: compare with owner_id directly
+        if (project?.owner_id) {
+          const ownerId = project.owner_id
+          const ownerNum = Number(ownerId)
+          const userNum = Number(userId)
+          
+          if (!isNaN(ownerNum) && !isNaN(userNum) && ownerNum === userNum) {
+            return false
+          }
+          
+          if (String(ownerId) === String(userId)) {
+            return false
+          }
+        }
+        
+        return true
       })
       
       // Fetch skills for each user (using real API data)

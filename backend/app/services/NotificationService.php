@@ -363,6 +363,101 @@ class NotificationService
     }
 
     /**
+     * Create notifications for multiple users (bulk creation)
+     * Used by admins to send notifications to all users or specific users
+     * 
+     * @param array $data Notification data (title, message, type, link)
+     * @param array|null $userIds Array of user IDs (null = all users)
+     * @param int|null $currentUserId Current user ID (sender - must be admin)
+     * @return array Created notifications data
+     * @throws ValidationException If validation fails
+     * @throws UnauthorizedException If user is not authorized
+     */
+    public function createBulk($data, $userIds = null, $currentUserId = null)
+    {
+        // Validate that current user is admin
+        if ($currentUserId) {
+            $currentUser = $this->notificationRepository->getUserById($currentUserId);
+            if (!$currentUser || !isset($currentUser['role_id'])) {
+                throw new UnauthorizedException('Only admins can create bulk notifications');
+            }
+            
+            $roleModel = new \App\Models\Role();
+            $role = $roleModel->find($currentUser['role_id']);
+            if (!$role || $role['role_level'] != 1) {
+                throw new UnauthorizedException('Only admins can create bulk notifications');
+            }
+        }
+
+        // Validate notification data
+        $errors = ValidationHelper::validate($data, [
+            'title' => 'required|max:255',
+            'message' => 'required',
+            'type' => 'max:80',
+            'link' => 'max:500',
+        ]);
+
+        if (!empty($errors)) {
+            throw new ValidationException('Validation failed', $errors);
+        }
+
+        // Get list of user IDs
+        if ($userIds === null || empty($userIds)) {
+            // Get all users
+            $userRepository = new \App\Repository\UserRepository();
+            $allUsers = $userRepository->getAll();
+            $userIds = array_map(function($user) {
+                return $user['id'];
+            }, $allUsers);
+        }
+
+        // Validate that all user IDs exist
+        $validUserIds = [];
+        foreach ($userIds as $userId) {
+            $user = $this->notificationRepository->getUserById($userId);
+            if ($user) {
+                $validUserIds[] = $userId;
+            }
+        }
+
+        if (empty($validUserIds)) {
+            throw new ValidationException('No valid users found');
+        }
+
+        // Prepare notification data
+        $notificationData = [
+            'sender_id' => $currentUserId,
+            'type' => $data['type'] ?? 'announcement',
+            'title' => $data['title'],
+            'message' => $data['message'],
+            'link' => $data['link'] ?? null,
+            'is_read' => false,
+        ];
+
+        // Create notifications for each user
+        $createdNotifications = [];
+        foreach ($validUserIds as $userId) {
+            $notificationData['user_id'] = $userId;
+            
+            // Create the notification
+            $notification = $this->notificationRepository->create($notificationData);
+            
+            // Attach user data
+            $notification = $this->notificationRepository->attachUser($notification);
+            
+            // Send real-time notification via WebSocket
+            $this->sendRealtimeNotification($userId, $notification);
+            
+            $createdNotifications[] = $notification;
+        }
+
+        return [
+            'count' => count($createdNotifications),
+            'notifications' => $createdNotifications
+        ];
+    }
+
+    /**
      * Send real-time notification via WebSocket
      * 
      * @param int $userId User ID to send notification to

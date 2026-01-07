@@ -94,8 +94,21 @@ const ProjectTasks = () => {
     }
   }
 
+  // Normalize task status to handle different formats
+  const normalizeStatus = (status) => {
+    if (!status) return 'todo'
+    const normalized = String(status).toLowerCase().trim()
+    if (normalized === 'todo' || normalized === 'to do' || normalized === 'to_do') return 'todo'
+    if (normalized === 'in_progress' || normalized === 'inprogress' || normalized === 'in progress') return 'in_progress'
+    if (normalized === 'done' || normalized === 'completed' || normalized === 'complete') return 'done'
+    return normalized
+  }
+
   const getTasksByStatus = (status) => {
-    let filtered = tasks.filter((task) => task.status === status)
+    let filtered = tasks.filter((task) => {
+      const normalized = normalizeStatus(task.status)
+      return normalized === status
+    })
     if (searchQuery) {
       filtered = filtered.filter(task =>
         task.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -166,7 +179,7 @@ const ProjectTasks = () => {
   }
 
   const totalTasks = tasks.length
-  const completedTasks = tasks.filter(t => t.status === 'done').length
+  const completedTasks = tasks.filter(t => normalizeStatus(t.status) === 'done').length
 
   // Authorization: check if current user is the project owner
   const isOwner = project?.owner_id === user?.id || project?.owner_id === parseInt(user?.id)

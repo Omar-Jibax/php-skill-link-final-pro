@@ -246,6 +246,34 @@ class ProjectInvitationService
             ]);
         }
 
+        // Check project request limit (only for requests, not invitations)
+        // A request is when a student (non-owner) requests to join
+        $isRequest = !$isOwner;
+        if ($isRequest && isset($project['max_requests']) && $project['max_requests'] !== null && $project['max_requests'] > 0) {
+            try {
+                $currentRequests = $this->projectInvitationRepository->countPendingRequests(
+                    $data['project_id'],
+                    $project['owner_id']
+                );
+                
+                if ($currentRequests >= $project['max_requests']) {
+                    throw new ValidationException('Project request limit reached', [
+                        'project_id' => [
+                            'This project has reached the maximum number of allowed requests (' . 
+                            $project['max_requests'] . ') and is no longer accepting new participants.'
+                        ]
+                    ]);
+                }
+            } catch (\App\Core\Exceptions\ValidationException $e) {
+                // Re-throw validation exceptions
+                throw $e;
+            } catch (\Exception $e) {
+                // Log other errors but don't block the request
+                error_log('Error checking request limit: ' . $e->getMessage());
+                // Continue with request creation if limit check fails
+            }
+        }
+
         // Check if pending invitation already exists
         $existing = $this->projectInvitationRepository->getByProjectAndSenderAndReceiver(
             $data['project_id'],

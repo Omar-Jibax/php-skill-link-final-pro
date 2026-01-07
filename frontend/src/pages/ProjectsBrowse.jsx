@@ -27,6 +27,8 @@ import BottomNav from '@/components/layout/BottomNav'
 import { getProjects } from '@/services/projectService'
 import { useAuth } from '@/hooks/useAuth'
 import RequestToJoinModal from '@/components/projects/RequestToJoinModal'
+import { api } from '@/lib/api'
+import { showError } from '@/lib/toast'
 
 const ProjectsBrowse = () => {
   const { user } = useAuth()
@@ -39,6 +41,7 @@ const ProjectsBrowse = () => {
   const [showFilters, setShowFilters] = useState(false)
   const [selectedProject, setSelectedProject] = useState(null)
   const [showRequestModal, setShowRequestModal] = useState(false)
+  const [projectRequestCounts, setProjectRequestCounts] = useState({})
 
   useEffect(() => {
     loadProjects()
@@ -57,11 +60,55 @@ const ProjectsBrowse = () => {
     try {
       const data = await getProjects({ search: searchQuery })
       setProjects(data)
+      
+      // Load request counts for all projects
+      const counts = {}
+      await Promise.all(
+        data.map(async (project) => {
+          if (project.id) {
+            try {
+              const response = await api.get(`/project-invitations/project/${project.id}`)
+              const allInvitations = response.data || response || []
+              // Count pending requests (where sender is not the owner)
+              const pendingRequests = allInvitations.filter(inv =>
+                inv.status === 'pending' &&
+                inv.sender_id !== project.owner_id &&
+                inv.receiver_id === project.owner_id
+              )
+              counts[project.id] = pendingRequests.length
+            } catch (error) {
+              console.error(`Error loading request count for project ${project.id}:`, error)
+              counts[project.id] = 0
+            }
+          }
+        })
+      )
+      setProjectRequestCounts(counts)
     } catch (error) {
       console.error('Error loading projects:', error)
     } finally {
       setLoading(false)
     }
+  }
+
+  // Check if project has reached request limit
+  const isRequestLimitReached = (project) => {
+    if (!project.max_requests) return false // Unlimited
+    const currentRequests = projectRequestCounts[project.id] || 0
+    return currentRequests >= project.max_requests
+  }
+
+  // Get request status badge text
+  const getRequestStatusText = (project) => {
+    if (!project.max_requests) {
+      const currentRequests = projectRequestCounts[project.id] || 0
+      return currentRequests > 0 ? `Open (${currentRequests} requests)` : 'Open'
+    }
+    const currentRequests = projectRequestCounts[project.id] || 0
+    const isClosed = currentRequests >= project.max_requests
+    return isClosed 
+      ? `Closed (${currentRequests} / ${project.max_requests})`
+      : `Open (${currentRequests} / ${project.max_requests})`
   }
 
   const isProjectOwner = (project) => {
@@ -352,6 +399,28 @@ const ProjectsBrowse = () => {
                         {getVisibilityIcon(project.visibility)}
                       </div>
                     </div>
+                    {/* Request Status Badge */}
+                    {project.max_requests !== null && project.max_requests !== undefined && (
+                      <div className="absolute top-4 left-4">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm ${
+                          isRequestLimitReached(project)
+                            ? 'bg-red-500/90 text-white'
+                            : 'bg-green-500/90 text-white'
+                        }`}>
+                          {isRequestLimitReached(project) ? (
+                            <>
+                              <XCircle className="w-3 h-3" />
+                              Closed
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" />
+                              {getRequestStatusText(project)}
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    )}
                     {project.progress !== undefined && (
                       <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/20">
                         <motion.div
@@ -453,9 +522,14 @@ const ProjectsBrowse = () => {
                       */}
                       {!isProjectOwner(project) && !isProjectMember(project) && (
                         <Button
-                          className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white shadow-md hover:shadow-lg transition-all"
+                          className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                          disabled={isRequestLimitReached(project)}
                           onClick={(e) => {
                             e.stopPropagation()
+                            if (isRequestLimitReached(project)) {
+                              showError('This project has reached the maximum number of allowed requests and is no longer accepting new participants.')
+                              return
+                            }
                             if (!user) {
                               // If not logged in, redirect to login page
                               navigate('/login')
@@ -464,9 +538,10 @@ const ProjectsBrowse = () => {
                               handleRequestToJoin(e, project)
                             }
                           }}
+                          title={isRequestLimitReached(project) ? 'This project is no longer accepting new requests' : 'Request to join this project'}
                         >
                           <UserPlus className="w-4 h-4 mr-2" />
-                          Request to Join
+                          {isRequestLimitReached(project) ? 'Requests Closed' : 'Request to Join'}
                         </Button>
                       )}
                       <Button

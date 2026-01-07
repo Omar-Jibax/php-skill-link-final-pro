@@ -65,10 +65,10 @@ const Features = () => {
           transition={{ duration: 0.6 }}
           className="text-center mb-12 md:mb-16"
         >
-          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-4">
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-4">
             Everything You Need to Succeed
           </h2>
-          <p className="text-lg md:text-xl text-white/70 max-w-2xl mx-auto">
+          <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
             Our platform equips students with essential tools and resources to excel in their academic and professional journeys.
           </p>
         </motion.div>
@@ -92,10 +92,10 @@ const Features = () => {
                     >
                       <Icon className="w-6 h-6 text-primary" />
                     </motion.div>
-                    <CardTitle className="text-white">{feature.title}</CardTitle>
+                    <CardTitle className="text-gray-900 dark:text-white">{feature.title}</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <CardDescription className="text-white/70">
+                    <CardDescription className="text-gray-600 dark:text-gray-300">
                       {feature.description}
                     </CardDescription>
                   </CardContent>

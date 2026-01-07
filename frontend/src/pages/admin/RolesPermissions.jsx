@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Search, Plus, Edit, Trash2, Shield, Users, Lock } from 'lucide-react'
+import { Search, Plus, Edit, Trash2, Shield, Users, Lock, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog'
 import AdminPageLayout from '@/layouts/AdminPageLayout'
 import { getRoles, createRole, updateRole, deleteRole } from '@/services/adminService'
 
@@ -15,6 +15,8 @@ const RolesPermissions = () => {
   const [showRoleDialog, setShowRoleDialog] = useState(false)
   const [editingRole, setEditingRole] = useState(null)
   const [roleLevelFilter, setRoleLevelFilter] = useState('all')
+  const [deleteDialog, setDeleteDialog] = useState({ open: false, roleId: null, role: null })
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     loadRoles()
@@ -42,15 +44,23 @@ const RolesPermissions = () => {
     setShowRoleDialog(true)
   }
 
-  const handleDeleteRole = async (roleId) => {
-    if (!confirm('Are you sure you want to delete this role?')) return
+  const handleDeleteRole = (role) => {
+    setDeleteDialog({ open: true, roleId: role.id, role })
+  }
 
+  const confirmDeleteRole = async () => {
+    if (!deleteDialog.roleId) return
+
+    setDeleting(true)
     try {
-      await deleteRole(roleId)
-      setRoles(roles.filter((r) => r.id !== roleId))
+      await deleteRole(deleteDialog.roleId)
+      setRoles(roles.filter((r) => r.id !== deleteDialog.roleId))
+      setDeleteDialog({ open: false, roleId: null, role: null })
     } catch (error) {
       console.error('Error deleting role:', error)
       alert(error.message || 'Failed to delete role')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -183,7 +193,7 @@ const RolesPermissions = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleDeleteRole(role.id)}
+                      onClick={() => handleDeleteRole(role)}
                       className="border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -212,6 +222,106 @@ const RolesPermissions = () => {
         role={editingRole}
         onSave={loadRoles}
       />
+
+      {/* Beautiful Delete Confirmation Dialog */}
+      <Dialog open={deleteDialog.open} onOpenChange={(open) => !open && !deleting && setDeleteDialog({ open: false, roleId: null, role: null })}>
+        <DialogContent className="sm:max-w-[500px] bg-white dark:bg-gray-800 border-0 shadow-2xl">
+          <DialogClose className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" />
+          <DialogHeader className="text-center">
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 15 }}
+              className="mx-auto mb-4 w-20 h-20 rounded-full bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center shadow-lg"
+            >
+              <AlertTriangle className="w-10 h-10 text-white" />
+            </motion.div>
+            <DialogTitle className="text-2xl font-bold text-gray-900 dark:text-white text-center">
+              Delete Role?
+            </DialogTitle>
+            <DialogDescription className="text-center mt-2 text-gray-600 dark:text-gray-300">
+              This action cannot be undone. This will permanently delete the role and all associated permissions.
+            </DialogDescription>
+          </DialogHeader>
+
+          {deleteDialog.role && (
+            <div className="py-6 px-2">
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex-shrink-0">
+                    <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${
+                      deleteDialog.role.role_level === 1 
+                        ? 'bg-red-100 dark:bg-red-500/20' 
+                        : deleteDialog.role.role_level === 2
+                        ? 'bg-blue-100 dark:bg-blue-500/20'
+                        : 'bg-green-100 dark:bg-green-500/20'
+                    }`}>
+                      <Shield className={`w-6 h-6 ${
+                        deleteDialog.role.role_level === 1 
+                          ? 'text-red-600 dark:text-red-400' 
+                          : deleteDialog.role.role_level === 2
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-green-600 dark:text-green-400'
+                      }`} />
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                      {deleteDialog.role.name}
+                    </p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                      Level {deleteDialog.role.role_level} - {getRoleLevelName(deleteDialog.role.role_level)}
+                    </p>
+                    {deleteDialog.role.description && (
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">
+                        {deleteDialog.role.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
+                <p className="text-sm text-yellow-800 dark:text-yellow-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    All users assigned to this role may lose access. Please reassign users to another role before deleting.
+                  </span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="flex-col sm:flex-row gap-3 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteDialog({ open: false, roleId: null, role: null })}
+              disabled={deleting}
+              className="w-full sm:w-auto border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={confirmDeleteRole}
+              disabled={deleting}
+              className="w-full sm:w-auto bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white shadow-lg hover:shadow-xl transition-all disabled:opacity-50"
+            >
+              {deleting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2 inline-block" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-2 inline-block" />
+                  Delete Role
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminPageLayout>
   )
 }
