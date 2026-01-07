@@ -1111,7 +1111,7 @@ const ProjectDetails = () => {
               variant="outline"
               onClick={() => setShowDeleteDialog(false)}
               disabled={deleting}
-              className="w-full sm:w-auto border-gray-600 text-white hover:bg-gray-700 hover:text-white"
+              className="w-full sm:w-auto border-gray-500/50 bg-gray-800/50 text-gray-200 hover:bg-gray-700 hover:text-white hover:border-gray-400 transition-all"
             >
               Cancel
             </Button>

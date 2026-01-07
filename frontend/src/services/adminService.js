@@ -96,6 +96,12 @@ export const getAnalytics = async (filters = {}) => {
   return response.data || response
 }
 
+// User Statistics
+export const getUserStats = async () => {
+  const response = await api.get('/admin/users/stats')
+  return response.data || response
+}
+
 // Settings
 export const getSettings = async () => {
   const response = await api.get('/admin/settings')

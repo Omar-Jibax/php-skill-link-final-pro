@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog'
 import AdminPageLayout from '@/layouts/AdminPageLayout'
-import { getUsersAdmin, deleteUser, toggleUserVerification, createUser, getRoles } from '@/services/adminService'
+import { getUsersAdmin, deleteUser, toggleUserVerification, createUser, getRoles, getUserStats } from '@/services/adminService'
 import { useAuth } from '@/hooks/useAuth'
 import { showError, showSuccess } from '@/lib/toast'
 
@@ -23,6 +23,12 @@ const UsersManagement = () => {
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const itemsPerPage = 10
+  const [stats, setStats] = useState({
+    total: 0,
+    active: 0,
+    verified: 0,
+    newToday: 0
+  })
   const [deleteDialog, setDeleteDialog] = useState({ open: false, userId: null, userName: null, userEmail: null })
   const [verifyDialog, setVerifyDialog] = useState({ open: false, userId: null, userName: null, action: null, currentStatus: null })
   const [deleting, setDeleting] = useState(false)
@@ -43,6 +49,7 @@ const UsersManagement = () => {
 
   useEffect(() => {
     loadUsers()
+    loadStats()
   }, [currentPage, statusFilter, verifiedFilter, searchQuery])
 
   useEffect(() => {
@@ -68,6 +75,20 @@ const UsersManagement = () => {
       console.error('Error loading users:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadStats = async () => {
+    try {
+      const data = await getUserStats()
+      setStats({
+        total: data.total || 0,
+        active: data.active || 0,
+        verified: data.verified || 0,
+        newToday: data.newToday || 0
+      })
+    } catch (error) {
+      console.error('Error loading stats:', error)
     }
   }
 
@@ -125,6 +146,7 @@ const UsersManagement = () => {
       showSuccess('User created successfully!')
       setShowCreateDialog(false)
       loadUsers() // Refresh the list
+      loadStats() // Refresh stats
     } catch (error) {
       console.error('Error creating user:', error)
       showError(error.message || 'Failed to create user')
@@ -176,6 +198,7 @@ const UsersManagement = () => {
       setUsers(users.filter((u) => !userIdsToDelete.includes(u.id)))
       setSelectedUsers(selectedUsers.filter((id) => !userIdsToDelete.includes(id)))
       setDeleteDialog({ open: false, userId: null, userName: null, userEmail: null })
+      loadStats() // Refresh stats
       
       const message = userIdsToDelete.length === 1 
         ? 'User deleted successfully' 
@@ -226,6 +249,7 @@ const UsersManagement = () => {
       }))
       // Reload users to ensure consistency
       await loadUsers()
+      loadStats() // Refresh stats
       setVerifyDialog({ open: false, userId: null, userName: null, action: null, currentStatus: null })
       showSuccess(`User ${action === 'verify' ? 'verified' : 'unverified'} successfully`)
     } catch (error) {
@@ -252,19 +276,8 @@ const UsersManagement = () => {
     })
   }, [users, searchQuery, statusFilter, verifiedFilter])
 
-  const stats = useMemo(() => {
-    return {
-      total: users.length,
-      active: users.filter((u) => u.status === 'active').length,
-      verified: users.filter((u) => u.verified).length,
-      newToday: users.filter((u) => {
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        const created = new Date(u.created_at)
-        return created >= today
-      }).length,
-    }
-  }, [users])
+  // Stats are now loaded from backend via loadStats() function
+  // No need for useMemo calculation from paginated users
 
   return (
     <AdminPageLayout

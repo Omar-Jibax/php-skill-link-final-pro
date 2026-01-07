@@ -577,4 +577,71 @@ class AdminService
             return 'Recently';
         }
     }
+
+    /**
+     * Get user statistics for admin users management
+     * Calculates stats from ALL users in the database (not paginated)
+     * 
+     * @return array User statistics including:
+     *   - total: Total number of users
+     *   - active: Number of active users
+     *   - verified: Number of verified users
+     *   - newToday: Number of users created today
+     */
+    public function getUserStats()
+    {
+        try {
+            $userModel = new User();
+            $allUsers = $userModel->all() ?: [];
+
+            // Calculate today's date boundaries
+            $today = new \DateTime();
+            $today->setTime(0, 0, 0);
+            $todayEnd = clone $today;
+            $todayEnd->setTime(23, 59, 59);
+
+            // Count new users today
+            $newUsersToday = 0;
+            $activeUsers = 0;
+            $verifiedUsers = 0;
+
+            foreach ($allUsers as $user) {
+                // Count new users today
+                if (isset($user['created_at'])) {
+                    $createdAt = new \DateTime($user['created_at']);
+                    if ($createdAt >= $today && $createdAt <= $todayEnd) {
+                        $newUsersToday++;
+                    }
+                }
+
+                // Count active users
+                if (($user['status'] ?? 'active') === 'active') {
+                    $activeUsers++;
+                }
+
+                // Count verified users (check both is_verified and verified fields)
+                if (($user['is_verified'] ?? false) || ($user['verified'] ?? false)) {
+                    $verifiedUsers++;
+                }
+            }
+
+            return [
+                'total' => count($allUsers),
+                'active' => $activeUsers,
+                'verified' => $verifiedUsers,
+                'newToday' => $newUsersToday,
+            ];
+        } catch (\Exception $e) {
+            error_log('AdminService getUserStats Error: ' . $e->getMessage());
+            error_log('Stack trace: ' . $e->getTraceAsString());
+
+            // Return empty stats on error
+            return [
+                'total' => 0,
+                'active' => 0,
+                'verified' => 0,
+                'newToday' => 0,
+            ];
+        }
+    }
 }

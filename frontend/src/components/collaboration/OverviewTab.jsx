@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Calendar, Target, Award, BarChart3, Users, CheckCircle2, Clock } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { motion } from 'framer-motion'
@@ -26,19 +26,73 @@ const OverviewTab = ({ project, members, tasks, isViewer }) => {
 
     fetchProjectSkills()
   }, [project?.id])
-  const calculateProgress = () => {
-    if (!tasks || tasks.length === 0) return project?.progress || 0
-    
-    const completedTasks = tasks.filter(t => t.status === 'done').length
-    const totalTasks = tasks.length
-    return totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+
+  // Normalize task status to handle variations
+  const normalizeTaskStatus = (status) => {
+    if (!status) return ''
+    const normalized = String(status).toLowerCase().trim()
+    if (normalized === 'done' || normalized === 'completed' || normalized === 'complete') return 'done'
+    if (normalized === 'in_progress' || normalized === 'inprogress' || normalized === 'in progress') return 'in_progress'
+    if (normalized === 'todo' || normalized === 'to do' || normalized === 'to_do') return 'todo'
+    return normalized
   }
 
-  const progress = calculateProgress()
-  const completedTasks = tasks?.filter(t => t.status === 'done').length || 0
-  const totalTasks = tasks?.length || 0
-  const inProgressTasks = tasks?.filter(t => t.status === 'in_progress').length || 0
-  const todoTasks = tasks?.filter(t => t.status === 'todo').length || 0
+  // Calculate progress dynamically based on tasks - recalculates when tasks change
+  // This ensures progress is always up-to-date with current task statuses
+  const progress = useMemo(() => {
+    if (!tasks || tasks.length === 0) {
+      // If no tasks exist, return project progress from database or 0
+      return project?.progress || 0
+    }
+    
+    // Count completed tasks (handles all status variations: 'done', 'completed', 'complete', etc.)
+    const completedTasks = tasks.filter(t => {
+      const status = normalizeTaskStatus(t.status)
+      return status === 'done'
+    }).length
+    
+    const totalTasks = tasks.length
+    
+    // Calculate percentage: (completed tasks / total tasks) * 100
+    // Round to nearest integer for display
+    return totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+  }, [tasks, project?.progress])
+
+  // Calculate task counts dynamically
+  const taskStats = useMemo(() => {
+    if (!tasks || tasks.length === 0) {
+      return {
+        completed: 0,
+        total: 0,
+        inProgress: 0,
+        todo: 0
+      }
+    }
+
+    const completed = tasks.filter(t => {
+      const status = normalizeTaskStatus(t.status)
+      return status === 'done'
+    }).length
+
+    const inProgress = tasks.filter(t => {
+      const status = normalizeTaskStatus(t.status)
+      return status === 'in_progress'
+    }).length
+
+    const todo = tasks.filter(t => {
+      const status = normalizeTaskStatus(t.status)
+      return status === 'todo'
+    }).length
+
+    return {
+      completed,
+      total: tasks.length,
+      inProgress,
+      todo
+    }
+  }, [tasks])
+
+  const { completed: completedTasks, total: totalTasks, inProgress: inProgressTasks, todo: todoTasks } = taskStats
 
   const getRequiredSkills = () => {
     // Return fetched project skills
@@ -117,9 +171,10 @@ const OverviewTab = ({ project, members, tasks, isViewer }) => {
                 </div>
                 <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3">
                   <motion.div
+                    key={progress}
                     initial={{ width: 0 }}
                     animate={{ width: `${progress}%` }}
-                    transition={{ duration: 0.5 }}
+                    transition={{ duration: 0.5, ease: "easeOut" }}
                     className="h-3 rounded-full bg-gradient-to-r from-blue-500 to-purple-600"
                   />
                 </div>

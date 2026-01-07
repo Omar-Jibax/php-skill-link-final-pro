@@ -171,5 +171,30 @@ class AdminController extends Controller
             Response::error('Failed to update settings: ' . $e->getMessage(), 500);
         }
     }
+
+    /**
+     * Get user statistics for admin users management
+     * GET /api/admin/users/stats
+     * Requires: Admin authentication
+     * 
+     * @return void Sends JSON response with user statistics
+     */
+    public function getUserStats()
+    {
+        // Verify admin access
+        $payload = $this->adminMiddleware->handle();
+        if (!$payload) {
+            return; // Response already sent by middleware
+        }
+
+        try {
+            $stats = $this->adminService->getUserStats();
+            Response::success('User statistics retrieved successfully', $stats);
+        } catch (\Exception $e) {
+            error_log('Admin User Stats Error: ' . $e->getMessage());
+            error_log('Stack trace: ' . $e->getTraceAsString());
+            Response::error('Failed to retrieve user statistics: ' . $e->getMessage(), 500);
+        }
+    }
 }
 

@@ -184,6 +184,15 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
       description: task.description || '',
       priority: task.priority || 'medium'
     })
+    // Load existing assignees
+    if (task.assignees && Array.isArray(task.assignees) && task.assignees.length > 0) {
+      const assigneeIds = task.assignees.map(a => a.user?.id || a.user_id || a.id).filter(Boolean)
+      setSelectedAssignees(assigneeIds)
+    } else if (task.assignee_ids && Array.isArray(task.assignee_ids)) {
+      setSelectedAssignees(task.assignee_ids)
+    } else {
+      setSelectedAssignees([])
+    }
     // Set selected assignees from task
     if (task.assignee_ids && Array.isArray(task.assignee_ids)) {
       setSelectedAssignees(task.assignee_ids)
@@ -239,30 +248,30 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
 
     try {
       if (editingTask) {
-        // Update existing task
-        await updateTask(editingTask.id, {
+        // Update existing task with assignees
+        const updateData = {
           title: newTask.title,
           description: newTask.description,
           priority: newTask.priority
-        })
-        // Update assignees if changed
-        if (selectedAssignees.length > 0 || (editingTask.assignee_ids && editingTask.assignee_ids.length > 0)) {
-          await assignTask(editingTask.id, selectedAssignees)
         }
+        // Include assignee_ids (empty array clears all assignees)
+        updateData.assignee_ids = selectedAssignees
+        await updateTask(editingTask.id, updateData)
         showSuccess('Task updated successfully')
       } else {
-        // Create new task
-        const response = await createTask({
+        // Create new task with assignees
+        const taskData = {
           project_id: projectId,
           title: newTask.title,
           description: newTask.description,
           status: 'todo',
           priority: newTask.priority
-        })
-        // Assign task if assignees are selected
-        if (selectedAssignees.length > 0 && response?.id) {
-          await assignTask(response.id, selectedAssignees)
         }
+        // Include assignee_ids if any are selected
+        if (selectedAssignees.length > 0) {
+          taskData.assignee_ids = selectedAssignees
+        }
+        await createTask(taskData)
         showSuccess('Task created successfully')
       }
       setShowTaskDialog(false)
@@ -1009,7 +1018,7 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-visible"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-visible bg-black/50 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setShowTaskDialog(false)
@@ -1019,7 +1028,6 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
               setShowAssigneeDropdown(false)
             }
           }}
-          style={{ zIndex: 50, backgroundColor: 'transparent', backdropFilter: 'none' }}
         >
           <motion.div
             initial={{ scale: 0.95, opacity: 0, y: 20 }}
@@ -1027,7 +1035,7 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
             exit={{ scale: 0.95, opacity: 0, y: 20 }}
             transition={{ type: "spring", damping: 25, stiffness: 300 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl overflow-visible relative"
+            className="w-full max-w-2xl overflow-visible relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 p-6"
             style={{ maxHeight: '95vh', overflow: 'visible', zIndex: 51 }}
           >
             {/* Header */}
@@ -1043,14 +1051,14 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
                   setSelectedAssignees([])
                   setShowAssigneeDropdown(false)
                 }}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             {/* Content */}
-            <div className="space-y-5 overflow-y-auto custom-scrollbar" style={{ maxHeight: 'calc(95vh - 180px)', overflowX: 'visible' }}>
+            <div className="space-y-5 overflow-y-auto custom-scrollbar pr-2" style={{ maxHeight: 'calc(95vh - 180px)', overflowX: 'visible' }}>
             <div>
               <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block">
                 Task Title
@@ -1095,7 +1103,7 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
                   {/* Label */}
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2 uppercase tracking-wider flex items-center gap-2">
                     <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    Assignee
+                    {selectedAssignees.length > 1 ? 'Assignees' : 'Assignee'}
                   </label>
                   
                   {/* Assignee Selector Button */}
@@ -1112,27 +1120,43 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
                         ? 'ring-2 ring-offset-2 ring-blue-500/50 dark:ring-blue-400/50 shadow-lg scale-[1.02] border-blue-500 dark:border-blue-400' 
                         : 'hover:border-blue-500 hover:shadow-lg hover:scale-[1.01]'
                     }`}
-                    aria-label="Task Assignee - Assign task to a member"
+                    aria-label="Task Assignees - Assign task to members"
                     aria-expanded={showAssigneeDropdown}
                     aria-haspopup="true"
                   >
                     <span className="flex items-center gap-3 flex-1 min-w-0">
                       {selectedAssignees.length > 0 ? (
-                        (() => {
-                          const assigneeId = selectedAssignees[0]
-                          const member = members.find(m => (m.user?.id || m.user_id) === assigneeId)
-                          const assigneeName = member?.user?.full_name || member?.full_name || 'Unknown'
-                          return (
-                            <>
-                              <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 flex items-center justify-center flex-shrink-0 shadow-md">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          {/* Show first 3 assignees as avatars */}
+                          {selectedAssignees.slice(0, 3).map((assigneeId, idx) => {
+                            const member = members.find(m => (m.user?.id || m.user_id) === assigneeId)
+                            const assigneeName = member?.user?.full_name || member?.full_name || 'Unknown'
+                            return (
+                              <div key={assigneeId} className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 flex items-center justify-center flex-shrink-0 shadow-md" title={assigneeName}>
                                 <span className="text-white font-bold text-xs">
                                   {assigneeName.charAt(0).toUpperCase()}
                                 </span>
                               </div>
-                              <span className="font-bold tracking-wide text-gray-900 dark:text-white truncate">{assigneeName}</span>
-                            </>
-                          )
-                        })()
+                            )
+                          })}
+                          {/* Show count if more than 3 */}
+                          {selectedAssignees.length > 3 && (
+                            <div className="w-6 h-6 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center flex-shrink-0 shadow-md">
+                              <span className="text-gray-700 dark:text-gray-300 font-bold text-xs">
+                                +{selectedAssignees.length - 3}
+                              </span>
+                            </div>
+                          )}
+                          <span className="font-bold tracking-wide text-gray-900 dark:text-white truncate ml-1">
+                            {selectedAssignees.length === 1 
+                              ? (() => {
+                                  const member = members.find(m => (m.user?.id || m.user_id) === selectedAssignees[0])
+                                  return member?.user?.full_name || member?.full_name || 'Unknown'
+                                })()
+                              : `${selectedAssignees.length} members selected`
+                            }
+                          </span>
+                        </div>
                       ) : (
                         <>
                           <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center flex-shrink-0 shadow-md">
@@ -1164,6 +1188,26 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
                         style={{ position: 'absolute', top: '100%', left: 0 }}
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {/* Header with selection count */}
+                        {selectedAssignees.length > 0 && (
+                          <div className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border-b border-gray-200 dark:border-slate-700">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                                {selectedAssignees.length} {selectedAssignees.length === 1 ? 'member' : 'members'} selected
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setShowAssigneeDropdown(false)
+                                }}
+                                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+                        )}
                         {/* Unassigned Option */}
                         <button
                           type="button"
@@ -1213,11 +1257,14 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
                                   e.stopPropagation()
                                   e.preventDefault()
                                   if (isSelected) {
-                                    setSelectedAssignees([])
+                                    // Remove this member from selection
+                                    setSelectedAssignees(selectedAssignees.filter(id => id !== memberId && id !== parseInt(memberId)))
                                   } else {
-                                    setSelectedAssignees([memberId])
+                                    // Add this member to selection
+                                    const memberIdNum = parseInt(memberId)
+                                    setSelectedAssignees([...selectedAssignees.filter(id => id !== memberIdNum && id !== memberId), memberIdNum])
                                   }
-                                  setShowAssigneeDropdown(false)
+                                  // Don't close dropdown to allow multiple selections
                                 }}
                                 className={`w-full flex items-center justify-between px-4 py-3 text-sm font-semibold transition-all ${
                                   index < members.length - 1 ? 'border-b border-gray-200 dark:border-slate-700' : ''
@@ -1272,16 +1319,20 @@ const TasksTab = ({ projectId, tasks, members, currentUserId, onTaskUpdate, isOw
             
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <Button variant="outline" onClick={() => {
-                setShowTaskDialog(false)
-                setEditingTask(null)
-                setNewTask({ title: '', description: '', priority: 'medium' })
-                setSelectedAssignees([])
-                setShowAssigneeDropdown(false)
-              }}>
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setShowTaskDialog(false)
+                  setEditingTask(null)
+                  setNewTask({ title: '', description: '', priority: 'medium' })
+                  setSelectedAssignees([])
+                  setShowAssigneeDropdown(false)
+                }}
+                className="border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-white"
+              >
                 Cancel
               </Button>
-              <Button onClick={handleSaveTask} disabled={!isOwner} className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700">
+              <Button onClick={handleSaveTask} disabled={!isOwner} className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white">
                 {editingTask ? 'Update Task' : 'Create Task'}
               </Button>
             </div>

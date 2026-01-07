@@ -221,6 +221,7 @@ return [
     // Admin routes
     'GET /api/admin/dashboard' => 'AdminController@getDashboard',
     'GET /api/admin/analytics' => 'AdminController@getAnalytics',
+    'GET /api/admin/users/stats' => 'AdminController@getUserStats',
     'GET /api/admin/settings' => 'AdminController@getSettings',
     'PUT /api/admin/settings' => 'AdminController@updateSettings',
 

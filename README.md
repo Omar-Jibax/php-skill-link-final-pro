@@ -1,5 +1,23 @@
 # Student Skill Link
 
+## Group Information
+
+**Class:** CA226  
+**Group:** GROUP A
+
+### Group Members
+
+- **C1220093** – Omar Mohamed Ibrahim
+- **C1220023** – Mohamed ahmed nuur
+- **C1221246** – Zahra Ali mohamed
+- **C1220008** – Abdikani Ahmed Abdullahi
+
+### GitHub Repository
+
+🔗 **Repository Link:** [https://github.com/Omar-Jibax/php-skill-link-final-pro](https://github.com/Omar-Jibax/php-skill-link-final-pro)
+
+---
+
 A comprehensive platform connecting students with mentors and collaborators for skill development, mentorship, and project collaboration.
 
 ## 🚀 Features
@@ -28,8 +46,8 @@ Before you begin, ensure you have the following installed:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/student_skill_link.git
-cd student_skill_link
+git clone https://github.com/Omar-Jibax/php-skill-link-final-pro.git
+cd php-skill-link-final-pro
 ```
 
 ### 2. Backend Setup
@@ -44,11 +62,13 @@ composer install
 #### Step 2: Configure Database
 
 1. Create a MySQL database:
+
    ```sql
    CREATE DATABASE student_skill_link CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
 
 2. Copy the configuration file:
+
    ```bash
    cp app/config/config.example.php app/config/config.php
    ```
@@ -67,6 +87,7 @@ composer install
 Import the database tables. The SQL files are located in `backend/database/`. You'll need to run them in this order:
 
 1. **Core Tables** (you may need to create these first if they don't exist):
+
    - `users` table
    - `roles` table
    - `skills` table
@@ -77,6 +98,7 @@ Import the database tables. The SQL files are located in `backend/database/`. Yo
    - `tasks` table
 
 2. **Additional Tables**:
+
    ```bash
    # Run these SQL files in your MySQL client or phpMyAdmin:
    - platform_settings_table.sql
@@ -89,12 +111,14 @@ Import the database tables. The SQL files are located in `backend/database/`. Yo
    ```
 
    **Note**: If you encounter errors about existing tables, you can use the `ALTER`-only versions:
+
    - `add_skill_capacity_alter_only.sql`
    - `notifications_table_update.sql`
 
 #### Step 4: Set Up File Permissions
 
 Ensure the following directories are writable:
+
 ```bash
 # On Linux/Mac:
 chmod -R 755 backend/storage
@@ -107,10 +131,12 @@ chmod -R 755 backend/public/uploads
 #### Step 5: Configure Web Server
 
 **For XAMPP (Windows):**
+
 - Place the project in `C:\xampp\htdocs\student_skill_link`
 - Access backend API at: `http://localhost/student_skill_link/backend/public`
 
 **For Apache (Linux/Mac):**
+
 - Create a virtual host pointing to `backend/public` directory
 - Or use the built-in PHP server for development:
   ```bash
@@ -130,6 +156,7 @@ npm install
 #### Step 2: Configure Environment Variables
 
 1. Create a `.env` file in the `frontend` directory:
+
    ```bash
    # Copy the template file
    cp env.template .env
@@ -137,11 +164,13 @@ npm install
    ```
 
 2. Edit `.env` and update the API URL:
+
    ```env
    VITE_API_URL=http://localhost/student_skill_link/backend/public
    ```
 
    **Note**: Adjust the URL based on your backend setup:
+
    - XAMPP: `http://localhost/student_skill_link/backend/public`
    - PHP built-in server: `http://localhost:8000`
    - Custom virtual host: `http://your-domain.com/api`
@@ -159,12 +188,14 @@ The frontend will be available at `http://localhost:5173` (or the port shown in 
 The WebSocket server enables real-time notifications. To start it:
 
 **Windows:**
+
 ```bash
 cd backend/websocket
 start.bat
 ```
 
 **Linux/Mac:**
+
 ```bash
 cd backend/websocket
 chmod +x start.sh
@@ -172,6 +203,7 @@ chmod +x start.sh
 ```
 
 Or run directly:
+
 ```bash
 cd backend
 php websocket/run.php
@@ -236,6 +268,7 @@ Edit `frontend/.env`:
 ### Backend API Testing
 
 You can test the API using:
+
 - **Postman**: Import the collection from `backend/USERSKILL_API_POSTMAN_GUIDE.md`
 - **cURL**: Make requests to `http://localhost/student_skill_link/backend/public/api/...`
 
@@ -257,6 +290,7 @@ When updating the database schema, run the SQL files in `backend/database/` in o
 ### Production Checklist
 
 1. **Backend**:
+
    - Set `APP_ENV` to `'production'` in `config.php`
    - Change `JWT_SECRET` to a strong random string
    - Update database credentials
@@ -265,6 +299,7 @@ When updating the database schema, run the SQL files in `backend/database/` in o
    - Configure CORS for production domain
 
 2. **Frontend**:
+
    - Build for production: `npm run build`
    - Update `VITE_API_URL` to production API URL
    - Deploy `dist/` folder to web server
@@ -288,6 +323,7 @@ This project is licensed under the MIT License.
 ## 🆘 Support
 
 For issues and questions:
+
 - Check the documentation files in the root directory
 - Review `HOW_TO_GRANT_PERMISSIONS.md`
 - Review `SESSION_COOKIE_MANAGEMENT.md`
@@ -321,4 +357,3 @@ When cloning this project for the first time, follow these steps:
 ---
 
 **Happy Coding! 🎉**
-

@@ -37,11 +37,50 @@ const StudentDashboard = () => {
     loadPendingInvitations()
 
     // Auto-refresh invitation count every 30 seconds
-    const interval = setInterval(() => {
+    const invitationInterval = setInterval(() => {
       loadPendingInvitations()
     }, 30000) // 30 seconds
 
-    return () => clearInterval(interval)
+    // Auto-refresh dashboard data every 60 seconds to keep stats updated
+    const dashboardInterval = setInterval(() => {
+      loadDashboardData()
+    }, 60000) // 60 seconds
+
+    return () => {
+      clearInterval(invitationInterval)
+      clearInterval(dashboardInterval)
+    }
+  }, [])
+
+  // Refresh dashboard when page becomes visible (user returns to tab/window)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // Page became visible, refresh data
+        loadDashboardData()
+        loadPendingInvitations()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
+  // Refresh dashboard when window regains focus
+  useEffect(() => {
+    const handleFocus = () => {
+      loadDashboardData()
+      loadPendingInvitations()
+    }
+
+    window.addEventListener('focus', handleFocus)
+    
+    return () => {
+      window.removeEventListener('focus', handleFocus)
+    }
   }, [])
 
   const loadPendingInvitations = async () => {
@@ -112,6 +151,7 @@ const StudentDashboard = () => {
       }
 
       // Calculate completed tasks dynamically from all user projects for accuracy
+      // This ensures the count is always up-to-date with current task statuses
       let tasksCompleted = 0
       if (allUserProjects.length > 0) {
         try {
@@ -124,6 +164,7 @@ const StudentDashboard = () => {
           const allTasks = allTasksArrays.flat()
           
           // Count completed tasks where user is assigned
+          // This dynamically calculates based on current task statuses
           tasksCompleted = allTasks.filter(task => {
             const status = normalizeTaskStatus(task.status)
             const isCompleted = status === 'done'
@@ -148,8 +189,11 @@ const StudentDashboard = () => {
                                    assigneeIdsArray.includes(user.id) ||
                                    assigneeIdsArray.some(id => parseInt(id) === userId)
             
+            // Only count tasks that are completed AND assigned to the user
             return isCompleted && isUserAssigned
           }).length
+          
+          console.log(`[Dashboard] Calculated ${tasksCompleted} completed tasks from ${allTasks.length} total tasks across ${allUserProjects.length} projects`)
         } catch (error) {
           console.error('Error calculating completed tasks dynamically:', error)
           // Fallback to API count if dynamic calculation fails
